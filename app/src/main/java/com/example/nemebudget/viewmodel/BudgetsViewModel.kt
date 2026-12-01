@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class BudgetsViewModel(private val repo: AppRepository) : ViewModel() {
+class BudgetsViewModel(private val repo: AppRepository, private val navigator: PeriodNavigator) : ViewModel() {
     val budgets: StateFlow<List<Budget>> = repo.getBudgets()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
