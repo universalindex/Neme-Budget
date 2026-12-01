@@ -101,12 +101,13 @@ private fun MainApp() {
     val app = context.applicationContext as NemeApp
     val pipeline = app.pipeline
     val repo = app.repository
+    val navigator = app.periodNavigator
     // Open the encrypted database (SQLCipher)
     val database = remember { AppDatabase.getDatabase(context) }
     // Use RealRepository that reads/writes to the encrypted database
-    val dashboardViewModel = remember { DashboardViewModel(repo) }
+    val dashboardViewModel = remember { DashboardViewModel(repo, navigator) }
     val transactionsViewModel = remember { TransactionsViewModel(repo) }
-    val budgetsViewModel = remember { BudgetsViewModel(repo) }
+    val budgetsViewModel = remember { BudgetsViewModel(repo, navigator) }
     val settingsViewModel = remember { SettingsViewModel(repo) }
     val transactionCategoryOptions by transactionsViewModel.categoryOptions.collectAsStateWithLifecycle()
     val modelStatus by settingsViewModel.modelStatus.collectAsStateWithLifecycle()

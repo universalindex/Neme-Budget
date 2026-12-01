@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class BudgetsViewModel(private val repo: AppRepository, private val navigator: PeriodNavigator) : ViewModel() {
+    val currentPeriod = navigator.currentPeriod
+    val isCurrentPeriod = navigator.isCurrentPeriod
+
     val budgets: StateFlow<List<Budget>> = repo.getBudgets()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -42,5 +45,11 @@ class BudgetsViewModel(private val repo: AppRepository, private val navigator: P
             repo.softDeleteBudgetCategory(budgetId)
         }
     }
+
+    fun previousPeriod() = navigator.previous()
+    fun nextPeriod() = navigator.next()
+    fun jumpToDate(millis: Long) = navigator.jumpToDate(millis)
+    fun jumpToPresent() = navigator.jumpToPresent()
+
 }
 
