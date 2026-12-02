@@ -106,6 +106,7 @@ class SettingsViewModel(private val repo: AppRepository) : ViewModel() {
         viewModelScope.launch {
             repo.wipeAllData()
             _processingState.value = ProcessingState.Idle
+            hasAttemptedStartupProcessing = false
             refreshCount()
         }
     }

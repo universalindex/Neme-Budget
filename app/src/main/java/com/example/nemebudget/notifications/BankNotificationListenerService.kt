@@ -24,7 +24,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.nemebudget.NemeApp
 import com.example.nemebudget.repository.AppRepository
-
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 1. The Interceptor
@@ -38,6 +38,9 @@ class BankNotificationListenerService : NotificationListenerService() {
     @Volatile private var ignoredApps: Set<String> = emptySet()
 
     private lateinit var prefs: SharedPreferences
+
+    // Deduplication: tracks (packageName, text) -> lastSeenTimestamp
+    private val seenNotifications = ConcurrentHashMap<String, Long>()
     private companion object {
         const val CAPTURE_CHANNEL_ID = "capture_confirmations"
         const val CAPTURE_NOTIFICATION_ID = 4201
@@ -129,6 +132,34 @@ class BankNotificationListenerService : NotificationListenerService() {
         return Regex("""(?<!\w)(?:$alternation)(?!\w)""")
     }
 
+    /**
+     * Returns a dedup key for a notification.
+     * Uses (packageName, text) as the identifier — title is excluded because some
+     * banks send identical text with slightly different titles across retries.
+     */
+    private fun dedupKey(packageName: String, text: String): String {
+        return "$packageName|$text"
+    }
+
+    /**
+     * Checks if this notification is a duplicate of one seen recently.
+     * Returns true if the notification should be skipped.
+     */
+    private fun isDuplicate(packageName: String, text: String, postTime: Long): Boolean {
+        val key = dedupKey(packageName, text)
+        val lastSeen = seenNotifications[key]
+        if (lastSeen != null && (postTime - lastSeen) < DUPLICATE_WINDOW_MS) {
+            return true
+        }
+        seenNotifications[key] = postTime
+
+        // Clean up stale entries to prevent unbounded growth
+        val cutoff = postTime - DUPLICATE_WINDOW_MS * 2
+        seenNotifications.keys.removeIf { seenNotifications[it]!! < cutoff }
+
+        return false
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (packageName in ignoredApps) return
         super.onNotificationPosted(sbn)
@@ -145,6 +176,13 @@ class BankNotificationListenerService : NotificationListenerService() {
                 sbn.notification.channelId != TEST_CHANNEL_ID
             ) return
         }
+
+        // Deduplication check
+        if (isDuplicate(packageName, text, sbn.postTime)) {
+            Log.d("BankListener", "Duplicate detected, skipping: $packageName")
+            return
+        }
+
         Log.d("BankListener", "Intercepted from: $packageName | Title: $title")
 
         // 2. Optimized SMS Filtering

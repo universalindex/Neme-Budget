@@ -34,12 +34,6 @@ class BudgetsViewModel(private val repo: AppRepository, private val navigator: P
         }
     }
 
-    fun deleteCustomCategory(budgetId: String) {
-        viewModelScope.launch {
-            repo.deleteCustomBudgetCategory(budgetId)
-        }
-    }
-
     fun softDeleteBudgetCategory(budgetId: String) {
         viewModelScope.launch {
             repo.softDeleteBudgetCategory(budgetId)

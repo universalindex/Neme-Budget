@@ -289,6 +289,8 @@ private fun TransactionRow(
         transaction.confidence < 0.9f -> Color(0xFFFFB300)
         else -> Color(0xFF2E7D32)
     }
+    var showOriginal by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -339,6 +341,63 @@ private fun TransactionRow(
             color = confidenceColor,
             trackColor = MaterialTheme.colorScheme.surfaceVariant
         )
+
+        // Collapsible original notification section
+        if (transaction.rawNotificationText.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                TextButton(
+                    onClick = { showOriginal = !showOriginal },
+                    modifier = Modifier.padding(start = 4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (showOriginal) "▾" else "▸",
+                            modifier = Modifier.padding(end = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = if (showOriginal) "Hide original notification" else "Show original notification",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+
+            if (showOriginal) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Column(
+                        modifier = Modifier.padding(8.dp)
+                    ) {
+                        Text(
+                            text = "Original:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = transaction.rawNotificationText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
         HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
     }
 }
@@ -534,4 +593,3 @@ private fun AddTransactionBottomSheet(
         }
     }
 }
-
