@@ -8,7 +8,7 @@
 ### 1. Onboarding Flow
 - **Privacy Pitch**: Introduces the "100% Local Privacy" concept.
 - **Permission Gate**: Guides users to grant `BIND_NOTIFICATION_LISTENER_SERVICE` permission.
-- **"Brain Download"**: A progress screen for downloading the local SLM model (**qwen3 0.6B q4f16**) to the device.
+- **"Model Download"**: A progress screen for adding the your local ai model to the app, from a downloaded file. (Bundled model hopefully comming soon)
 - **Quick Config**: Initial input for the user's primary bank to aid AI context.
 
 ### 2. Dashboard (Home Screen)
@@ -18,7 +18,6 @@
 
 ### 3. Transactions Tab (The Ledger)
 - **Chronological List**: A scrolling, date-grouped list of all transactions.
-- **AI Confidence Indicators**: Visual cues (e.g., sparkle icon ✨) for AI-categorized transactions.
 - **Human-in-the-Loop (Edit Mode)**: Allows users to correct AI errors via a bottom sheet, ideally saving custom rules for future AI learning.
 
 ### 4. Budgets Tab
@@ -38,11 +37,11 @@
 - **Database**: Local SQLite database, encrypted with SQLCipher.
 
 ## Hackathon Context
-This project is being developed for the **Weber State AI Hackathon (March 22 - April 3, 2026)**. Our goal is to demonstrate innovation, technical complexity, and a superior user experience by building a cutting-edge, local-first AI application that directly addresses the judging criteria:
+This project was originally  developed for the **Weber State AI Hackathon (March 22 - April 3, 2026)**. Our goal was to demonstrate innovation, technical complexity, and a superior user experience by building a cutting-edge, local-first AI application that directly addresses the judging criteria:
 - **Innovation & Creativity**: Eliminating external banking APIs for a truly private, notification-driven budgeting solution.
 - **Technical Complexity**: Implementing on-device LLM inference and an encrypted local database.
 - **User Experience**: Delivering a polished, intuitive UI inspired by leading financial apps.
 - **Presentation**: Preparing a compelling demo video and live presentation showcasing the real-time AI capabilities.
 
 ## Setup & Development
-(Detailed setup instructions will follow, including environment setup, dependency management, and specific steps for both frontend and backend development.)
+The app is currently deploy able via the release .apk, and we hope for it to soon be available on google play
