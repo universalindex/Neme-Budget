@@ -43,6 +43,7 @@ import com.example.nemebudget.ui.components.periodSwipe
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 fun DashboardScreen(
@@ -56,6 +57,8 @@ fun DashboardScreen(
     val isCurrent by viewModel.isCurrentPeriod.collectAsStateWithLifecycle()
     val onPrevious = viewModel::previousPeriod
     val onNext = viewModel::nextPeriod
+    val totalBudget by viewModel.totalBudget.collectAsStateWithLifecycle()
+
 
     LazyColumn(
         modifier = Modifier
@@ -76,13 +79,8 @@ fun DashboardScreen(
                 )
             }
 
-
         item {
-            SafeToSpendCard(safeToSpend = safeToSpend)
-        }
-
-        item {
-            SpendingDonutCard(spendingByCategory = spendingByCategory)
+            SpendingDonutCard(spendingByCategory = spendingByCategory, totalBudget = totalBudget, safeToSpend = safeToSpend)
         }
 
         item {
@@ -94,51 +92,26 @@ fun DashboardScreen(
     }
 }
 
-
-
 @Composable
-private fun SafeToSpendCard(safeToSpend: Double) {
-    val animatedValue by animateFloatAsState(targetValue = safeToSpend.toFloat(), label = "safe_to_spend")
-    val positive = safeToSpend >= 0
-    val gradient = if (positive) {
-        Brush.horizontalGradient(listOf(Color(0xFF1B5E20), Color(0xFF00695C)))
-    } else {
-        Brush.horizontalGradient(listOf(Color(0xFF6D1B1B), Color(0xFFB71C1C)))
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
-    ) {
-        Column(
-            modifier = Modifier
-                .background(gradient)
-                .padding(20.dp)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("Safe to Spend", color = Color.White.copy(alpha = 0.92f))
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "$${String.format(Locale.US, "%,.2f", animatedValue)}",
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-@Composable
-private fun SpendingDonutCard(spendingByCategory: Map<CategoryDefinition, Double>) {
+private fun SpendingDonutCard(spendingByCategory: Map<CategoryDefinition, Double>, totalBudget: Double, safeToSpend: Double) {
     val entries = spendingByCategory.entries
         .filter { it.value > 0.0 }
         .sortedByDescending { it.value }
-
+    val totalSpent = entries.sumOf { it.value }.toFloat()
+    val overBudget = totalBudget > 0 && totalSpent > totalBudget.toFloat()
     var selectedIndex by remember { mutableIntStateOf(0) }
     if (selectedIndex > entries.lastIndex) selectedIndex = 0
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (overBudget) {
+                MaterialTheme.colorScheme.errorContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            }
+        )
+    ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Spending by Category", style = MaterialTheme.typography.titleMedium)
 
@@ -147,7 +120,8 @@ private fun SpendingDonutCard(spendingByCategory: Map<CategoryDefinition, Double
                 return@Column
             }
 
-            val total = entries.sumOf { it.value }.toFloat().coerceAtLeast(1f)
+
+            val denominator = maxOf(totalBudget.toFloat(), totalSpent).coerceAtLeast(1f)
             val colors = listOf(
                 Color(0xFF4FC3F7), Color(0xFF81C784), Color(0xFFFFB74D), Color(0xFFE57373),
                 Color(0xFFBA68C8), Color(0xFFA1887F), Color(0xFF90A4AE), Color(0xFFFFD54F)
@@ -155,9 +129,20 @@ private fun SpendingDonutCard(spendingByCategory: Map<CategoryDefinition, Double
 
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Canvas(modifier = Modifier.size(220.dp)) {
+                    // 1. the full "unused" ring, drawn first
+                    drawArc(
+                        color = Color.Black,
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = 36f, cap = StrokeCap.Butt),
+                        size = Size(size.width, size.height)
+                    )
+
+                    // 2. colored slices on top (your existing loop, but dividing by denominator)
                     var startAngle = -90f
                     entries.forEachIndexed { index, entry ->
-                        val sweep = (entry.value.toFloat() / total) * 360f
+                        val sweep = (entry.value.toFloat() / denominator) * 360f
                         drawArc(
                             color = colors[index % colors.size],
                             startAngle = startAngle,
@@ -171,12 +156,30 @@ private fun SpendingDonutCard(spendingByCategory: Map<CategoryDefinition, Double
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val selected = entries[selectedIndex]
-                    Text(selected.key.label, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "$${String.format(Locale.US, "%.2f", selected.value)}",
-                        style = MaterialTheme.typography.titleLarge
-                    )
+                    if (safeToSpend >= 0) {
+                        Text(
+                            "Safe to Spend",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "$${String.format(Locale.US, "%,.2f", safeToSpend)}",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    else {
+                        Text(
+                            "Overbudget",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "$${String.format(Locale.US, "%,.2f", abs(safeToSpend))}",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 

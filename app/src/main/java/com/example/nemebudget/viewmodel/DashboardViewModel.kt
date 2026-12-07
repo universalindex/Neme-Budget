@@ -19,6 +19,7 @@ class DashboardViewModel(private val repo: AppRepository, private val navigator:
     // Recomputed whenever periodConfig changes (e.g. user switches Weekly -> Monthly in settings).
 
     val isCurrentPeriod = navigator.isCurrentPeriod
+
     fun jumpToPresent() = navigator.jumpToPresent()
     val currentPeriod = navigator.currentPeriod
         @OptIn(ExperimentalCoroutinesApi::class)
@@ -36,7 +37,9 @@ class DashboardViewModel(private val repo: AppRepository, private val navigator:
     ){ txList, budgetList ->
         budgetList.sumOf { it.limit } - txList.sumOf { it.amount }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0.0)
-
+    val totalBudget: StateFlow<Double> = repo.getBudgets()
+        .map { list -> list.sumOf { it.limit } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0.0)
     fun previousPeriod() {
         navigator.previous()
     }
