@@ -19,7 +19,7 @@ Scaffold
 ```
 
 **Key components:**
-- **`MonthSelector`** — Arrow buttons for period navigation + clickable date label opening `DatePickerDialog`. Horizontal swipe navigation (48px threshold) between periods.
+- **`PeriodSelector`** — Arrow buttons for period navigation + clickable date label opening `DatePickerDialog`. Horizontal swipe navigation (48px threshold) between periods.
 - **`SafeToSpendCard`** — Gradient card with animated value. Green when positive (under budget), red when negative (over budget).
 - **`SpendingDonutCard`** — Canvas-drawn donut chart with color-coded segments per category. Tap legend items to highlight categories.
 - **`RecentTransactionsCard`** — Last 5 transactions with sparkle emoji (✨) indicator for AI-parsed entries.

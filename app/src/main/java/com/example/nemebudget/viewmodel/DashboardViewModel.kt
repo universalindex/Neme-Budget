@@ -17,6 +17,9 @@ class DashboardViewModel(private val repo: AppRepository, private val navigator:
 
     // Tracks "which period, relative to right now" the user has navigated to.
     // Recomputed whenever periodConfig changes (e.g. user switches Weekly -> Monthly in settings).
+
+    val isCurrentPeriod = navigator.isCurrentPeriod
+    fun jumpToPresent() = navigator.jumpToPresent()
     val currentPeriod = navigator.currentPeriod
         @OptIn(ExperimentalCoroutinesApi::class)
     val transactions: StateFlow<List<Transaction>> = currentPeriod

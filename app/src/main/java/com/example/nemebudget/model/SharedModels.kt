@@ -36,6 +36,8 @@ data class Budget(
     val limit: Double,
     val isCustom: Boolean
 )
+
+
 val UNCATEGORIZED = CategoryDefinition(id = "uncategorized", label = "Uncategorized", emoji = "❓")
 data class CategoryPresentation(
     val label: String,

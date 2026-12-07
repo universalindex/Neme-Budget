@@ -14,14 +14,19 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
@@ -37,6 +43,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -48,12 +55,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.nemebudget.model.Budget
+import com.example.nemebudget.model.Transaction
 import com.example.nemebudget.viewmodel.BudgetsViewModel
 import kotlinx.coroutines.launch
 import java.util.Locale
+import com.example.nemebudget.ui.components.PeriodSelector
+import com.example.nemebudget.ui.components.TransactionRow
+import com.example.nemebudget.ui.components.periodSwipe
+import java.text.SimpleDateFormat
+import java.util.Date
 
 private const val CATEGORY_LABEL_MAX_LENGTH = 50
 private val CATEGORY_LABEL_ALLOWED = Regex("""^[A-Za-z0-9 !@#$%^&*()_+\-:;.,/?]*$""")
@@ -66,12 +80,19 @@ fun BudgetsScreen(viewModel: BudgetsViewModel) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-
+    val currentPeriod by viewModel.currentPeriod.collectAsStateWithLifecycle()
+    val isCurrent by viewModel.isCurrentPeriod.collectAsStateWithLifecycle()
+    val onPrevious = viewModel::previousPeriod
+    val onNext = viewModel::nextPeriod
     var editingBudget by remember { mutableStateOf<Budget?>(null) }
     var showingAddCustomDialog by remember { mutableStateOf(false) }
-
+    val periodTransactions by viewModel.periodTransactions.collectAsStateWithLifecycle()
+    var viewingTransactionsFor by remember { mutableStateOf<Budget?>(null) }
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .periodSwipe(onPrevious, onNext)
+        ,
         contentWindowInsets = WindowInsets(5.dp, 5.dp ),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
@@ -89,6 +110,17 @@ fun BudgetsScreen(viewModel: BudgetsViewModel) {
         ) {
             item {
                 Text("Budgets", style = MaterialTheme.typography.headlineSmall)
+            }
+            item {
+                PeriodSelector(
+                    label = currentPeriod.label(),
+                    startMillis = currentPeriod.startMillis,
+                    isCurrent = isCurrent,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    onJumpToDate = viewModel::jumpToDate,
+                    onJumpToPresent = viewModel::jumpToPresent
+                )
             }
             if (budgets.isEmpty()) {
                 item {
@@ -116,7 +148,7 @@ fun BudgetsScreen(viewModel: BudgetsViewModel) {
                                     val offenderId = offender?.id ?: return@clickable
                                     val budgetIndex = budgets.indexOfFirst { it.id == offenderId }
                                     if (budgetIndex >= 0) {
-                                        scope.launch { listState.animateScrollToItem(budgetIndex + 2) }
+                                        scope.launch { listState.animateScrollToItem(budgetIndex + 3) }
                                     }
                                 }
                                 .padding(12.dp)
@@ -128,7 +160,8 @@ fun BudgetsScreen(viewModel: BudgetsViewModel) {
             items(budgets, key = { it.id }) { budget ->
                 BudgetCard(
                     budget = budget,
-                    modifier = Modifier.clickable { editingBudget = budget }
+                    modifier = Modifier.clickable { editingBudget = budget },
+                    onViewTransactions = { viewingTransactionsFor = budget }
                 )
             }
         }
@@ -157,6 +190,17 @@ fun BudgetsScreen(viewModel: BudgetsViewModel) {
             }
         )
     }
+    viewingTransactionsFor?.let { budget ->
+        val budgetTransactions = remember(periodTransactions, budget.id) {
+            periodTransactions.filter { it.category.id == budget.id }
+        }
+        BudgetTransactionsSheet(
+            budget = budget,
+            periodLabel = currentPeriod.label(),
+            transactions = budgetTransactions,
+            onDismiss = { viewingTransactionsFor = null }
+        )
+    }
 
     if (showingAddCustomDialog) {
         AddCustomCategoryDialog(
@@ -175,7 +219,8 @@ fun BudgetsScreen(viewModel: BudgetsViewModel) {
 @Composable
 private fun BudgetCard(
     budget: Budget,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onViewTransactions: () -> Unit
 ) {
     val safeLimit = budget.limit.coerceAtLeast(0.01)
     val progress = (budget.spent / safeLimit).toFloat().coerceIn(0f, 1f)
@@ -202,11 +247,20 @@ private fun BudgetCard(
                 color = animatedColor,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
-            Text(
-                text = "Tap to edit limit, label, or icon",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Tap to edit",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = onViewTransactions) {
+                    Text("View transactions")
+                }
+            }
         }
     }
 }
@@ -234,18 +288,54 @@ private fun BudgetEditBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        modifier = Modifier.fillMaxWidth()
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Edit Budget: ${budget.label}", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = "Edit Budget: ${budget.label}",
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
-            // Scrubbing slider for limit with quick adjustment
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Actions: three equal-width buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Cancel") }
+                OutlinedButton(
+                    onClick = { showDeleteConfirm = true },
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Delete") }
+                Button(
+                    onClick = {
+                        onSave(
+                            budget.copy(limit = parsedLimit ?: budget.limit),
+                            labelInput.trim(),
+                            emojiInput.trim()
+                        )
+                    },
+                    enabled = canSave,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Save") }
+            }
+
+            // Slider with its current value above it
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -267,14 +357,7 @@ private fun BudgetEditBottomSheet(
                     valueRange = 0f..sliderMax,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text(
-                    "Drag slider to scrub quickly (default 0-1000). Typing a higher value expands max so your typed value is 80% of the slider range.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedTextField(
                 value = limitInput,
@@ -282,77 +365,40 @@ private fun BudgetEditBottomSheet(
                     limitInput = next
                     val typed = next.toDoubleOrNull() ?: return@OutlinedTextField
                     if (typed < 0.0) return@OutlinedTextField
-                    val targetMax = maxOf(1000f, (typed / 0.8).toFloat())
+                    val targetMax = maxOf(50f, (typed / 0.8).toFloat())
                     sliderMax = targetMax
                     sliderValue = typed.toFloat().coerceIn(0f, sliderMax)
                 },
                 label = { Text("Budget limit") },
-                supportingText = {
-                    Text(if (parsedLimit == null || parsedLimit < 0.0) "Enter a non-negative number." else "Typed value syncs slider position.")
-                },
                 isError = parsedLimit == null || parsedLimit < 0.0,
+                singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Label editing
-            OutlinedTextField(
-                value = labelInput,
-                onValueChange = { next ->
-                    if (next.length <= CATEGORY_LABEL_MAX_LENGTH && CATEGORY_LABEL_ALLOWED.matches(next)) {
-                        labelInput = next
-                    }
-                },
-                label = { Text("Label") },
-                supportingText = { Text(labelHint) },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // Icon editing
-            OutlinedTextField(
-                value = emojiInput,
-                onValueChange = { emojiInput = it },
-                label = { Text("Icon (emoji)") },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Action buttons at bottom
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TextButton(
-                    onClick = onDismiss,
+            // Emoji and label share a row (1 : 3 split)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = emojiInput,
+                    onValueChange = { emojiInput = it },
+                    label = { Text("Icon") },
+                    singleLine = true,
                     modifier = Modifier.weight(1f)
-                ) {
-                    Text("Cancel")
-                }
-
-                TextButton(
-                    onClick = { showDeleteConfirm = true },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
-
-                TextButton(
-                    onClick = {
-                        onSave(
-                            budget.copy(limit = parsedLimit ?: budget.limit),
-                            labelInput.trim(),
-                            emojiInput.trim()
-                        )
+                )
+                OutlinedTextField(
+                    value = labelInput,
+                    onValueChange = { next ->
+                        if (next.length <= CATEGORY_LABEL_MAX_LENGTH && CATEGORY_LABEL_ALLOWED.matches(next)) {
+                            labelInput = next
+                        }
                     },
-                    enabled = canSave,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Save")
-                }
+                    label = { Text("Label") },
+                    singleLine = true,
+                    modifier = Modifier.weight(3f)
+                )
             }
+
+            Spacer(Modifier.height(8.dp))
         }
     }
 
@@ -437,4 +483,47 @@ private fun AddCustomCategoryDialog(
         }
     )
 }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BudgetTransactionsSheet(
+    budget: Budget,
+    periodLabel: String,
+    transactions: List<Transaction>,
+    onDismiss: () -> Unit
+) {
+    val dateFormatter = remember { SimpleDateFormat("MMM d", Locale.US) }
 
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("${budget.emoji} ${budget.label}", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = periodLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (transactions.isEmpty()) {
+                Text(
+                    "No transactions in this period.",
+                    modifier = Modifier.padding(vertical = 24.dp)
+                )
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    items(transactions, key = { it.id }) { txn ->
+                        TransactionRow(
+                            transaction = txn,
+                            dateLabel = dateFormatter.format(Date(txn.date)),
+                            onEdit = {}
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}

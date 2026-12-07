@@ -15,7 +15,10 @@ class NemeApp : Application() {
     val repository: AppRepository by lazy {
         RealRepository(this, AppDatabase.getDatabase(this), pipeline)
     }
-    val periodNavigator: PeriodNavigator by lazy {
+    val dashboardNavigator: PeriodNavigator by lazy {
+        PeriodNavigator(repository, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    }
+    val budgetsNavigator: PeriodNavigator by lazy {
         PeriodNavigator(repository, CoroutineScope(SupervisorJob() + Dispatchers.Default))
     }
 }

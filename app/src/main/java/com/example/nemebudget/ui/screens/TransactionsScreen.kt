@@ -70,6 +70,8 @@ import java.util.Locale
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import com.example.nemebudget.ui.components.TransactionRow
+
 @Composable
 fun TransactionsScreen(viewModel: TransactionsViewModel, navController: NavController) {
     val transactions by viewModel.filteredTransactions.collectAsStateWithLifecycle()
@@ -278,129 +280,7 @@ private fun RejectedItemRow(item: RejectedNotification, onOpen: () -> Unit) {
         }
     }
 }
-@Composable
-private fun TransactionRow(
-    transaction: Transaction,
-    dateLabel: String,
-    onEdit: () -> Unit
-) {
-    val confidenceColor = when {
-        transaction.confidence < 0.75f -> MaterialTheme.colorScheme.error
-        transaction.confidence < 0.9f -> Color(0xFFFFB300)
-        else -> Color(0xFF2E7D32)
-    }
-    var showOriginal by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onEdit)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                    Text(
-                        text = transaction.category.emoji,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = transaction.merchant,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "${transaction.category.label} - $dateLabel",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Text(
-                text = "-$${String.format(Locale.US, "%.2f", transaction.amount)}",
-                color = MaterialTheme.colorScheme.error,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        LinearProgressIndicator(
-            progress = { transaction.confidence.coerceIn(0f, 1f) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp),
-            color = confidenceColor,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
-        )
-
-        // Collapsible original notification section
-        if (transaction.rawNotificationText.isNotBlank()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                TextButton(
-                    onClick = { showOriginal = !showOriginal },
-                    modifier = Modifier.padding(start = 4.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = if (showOriginal) "▾" else "▸",
-                            modifier = Modifier.padding(end = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = if (showOriginal) "Hide original notification" else "Show original notification",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
-            }
-
-            if (showOriginal) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    shape = MaterialTheme.shapes.small
-                ) {
-                    Column(
-                        modifier = Modifier.padding(8.dp)
-                    ) {
-                        Text(
-                            text = "Original:",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = transaction.rawNotificationText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
-    }
-}
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun EditTransactionBottomSheet(
