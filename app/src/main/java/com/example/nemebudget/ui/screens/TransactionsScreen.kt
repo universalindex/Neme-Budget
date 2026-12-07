@@ -10,13 +10,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AssistChip
@@ -63,6 +66,9 @@ import java.util.Locale
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import com.example.nemebudget.ui.components.TransactionRow
 
 @Composable
@@ -189,7 +195,7 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, navController: NavContr
                         }
                     }
                 }
-                groupedTransactions.forEach { (dateLabel, items) ->
+                groupedTransactions.forEach { [dateLabel, items] ->
                     item {
                         Text(
                             text = dateLabel,
@@ -288,15 +294,38 @@ private fun EditTransactionBottomSheet(
     var selectedCategory by remember(original.id) { mutableStateOf(original.category) }
     var menuExpanded by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden )) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.8f)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Edit Transaction", style = MaterialTheme.typography.titleLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Cancel") }
+                OutlinedButton(
+                    onClick = onDelete,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Delete") }
+                Button(
+                    onClick = {
+                        val parsed = amountInput.toDoubleOrNull() ?: original.amount
+                        val safeMerchant = merchant.trim().ifBlank { original.merchant }
+                        onSave(safeMerchant, parsed, selectedCategory)
+                    }
+                ) {
+                    Text("Save")
+                }
+            }
             OutlinedTextField(
                 value = merchant,
                 onValueChange = { merchant = it },
@@ -349,24 +378,7 @@ private fun EditTransactionBottomSheet(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-                Button(
-                    onClick = onDelete,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text("Delete")
-                }
-                Button(
-                    onClick = {
-                        val parsed = amountInput.toDoubleOrNull() ?: original.amount
-                        val safeMerchant = merchant.trim().ifBlank { original.merchant }
-                        onSave(safeMerchant, parsed, selectedCategory)
-                    }
-                ) {
-                    Text("Save")
-                }
-            }
+
             Spacer(Modifier.size(6.dp))
         }
     }
@@ -385,25 +397,53 @@ private fun AddTransactionBottomSheet(
     var menuExpanded by remember { mutableStateOf(false) }
     val category = selectedCategory
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val amount = amountInput.toDoubleOrNull()
+    val canSave = category != null && merchant.isNotBlank() && amount != null
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden )) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.8f)
-                .padding(horizontal = 16.dp),
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Add Transaction", style = MaterialTheme.typography.titleLarge)
+
+            // Actions up top: two equal-width buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Cancel") }
+                Button(
+                    onClick = {
+                        if (category != null && amount != null) {
+                            onSave(merchant.trim(), amount, category)
+                        }
+                    },
+                    enabled = canSave,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Add") }
+            }
+
             OutlinedTextField(
                 value = merchant,
                 onValueChange = { merchant = it },
                 label = { Text("Merchant") },
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = amountInput,
                 onValueChange = { amountInput = it },
                 label = { Text("Amount") },
+                singleLine = true,
+                isError = amountInput.isNotEmpty() && amount == null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -446,17 +486,7 @@ private fun AddTransactionBottomSheet(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-                Button(
-                    enabled = category != null && merchant.isNotBlank() && amountInput.toDoubleOrNull() != null,
-                    onClick = {
-                        val amount = amountInput.toDoubleOrNull()
-                        if (category != null && amount != null) onSave(merchant.trim(), amount, category)
-                    }
-                ) { Text("Add") }
-            }
-            Spacer(Modifier.size(18.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

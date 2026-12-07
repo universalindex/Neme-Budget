@@ -10,6 +10,8 @@ import org.json.JSONObject
 import java.io.File
 import android.net.Uri
 import android.app.ActivityManager
+import com.example.nemebudget.BuildConfig
+import com.example.nemebudget.model.UNCATEGORIZED
 import java.io.FileOutputStream
 import java.util.Locale
 import kotlin.math.abs
@@ -20,13 +22,12 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Contents
+
 import com.google.ai.edge.litertlm.SamplerConfig
-import com.google.ai.edge.litertlm.ExperimentalApi
-import com.google.ai.edge.litertlm.ExperimentalFlags
-import com.google.ai.edge.litertlm.Tool
-import com.google.ai.edge.litertlm.ToolParam
-import com.google.ai.edge.litertlm.tool
-import com.google.ai.edge.litertlm.ToolSet
+import com.google.ai.edge.litertlm.ResponseFormat
+
+import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 /**
  * Data class representing the strict JSON structure we force the LLM to output.
  */
@@ -51,23 +52,6 @@ data class ExtractionResult(
 )
 
 class LlmPipeline(private val context: Context) {
-    class TransactionToolSet : ToolSet {
-        var lastResult: ExtractedTransaction? = null
-
-        @Tool(description = "Records the extracted transaction")
-        fun recordTransaction(
-            @ToolParam(description = "Merchant name — the place money was spent") merchant: String,
-            @ToolParam(description = "Transaction amount") amount: Double,
-            @ToolParam(description = "Category — must exactly match one of the allowed category names given in the prompt") category: String
-        ): String {
-            lastResult = ExtractedTransaction(merchant, amount, category, isVerified = false, verificationNotes = "")
-            return "recorded"
-        }
-    }
-    init {
-        @OptIn(ExperimentalApi::class)
-        ExperimentalFlags.enableSpeculativeDecoding = true //This line should be working right?
-    }
     val modelPath: String
         get() = File(context.filesDir, "model.litertlm").absolutePath
     companion object {
@@ -85,7 +69,12 @@ class LlmPipeline(private val context: Context) {
             if (!hasEnoughAvailableMemory(requiredBytes)) {
                 throw IllegalStateException("Not enough available memory to load the model. Try closing other apps.")
             }
-            val newEngine = Engine(EngineConfig(modelPath = modelPath, backend = Backend.GPU(), cacheDir = context.cacheDir.path)) //This is cached in the app data, wiping it resets this
+            val newEngine = Engine(EngineConfig(
+                modelPath = modelPath,
+                backend = Backend.GPU(),
+                cacheDir = context.cacheDir.path,
+                // Update this line after a few litertllm updates, this is currently set to get around a bug there where speculitive decoding breaks json constraint
+                speculativeDecodingConfig = SpeculativeDecodingConfig(SpeculativeDecodingMode.OFF)))
             newEngine.initialize()
             sharedEngine = newEngine
             return newEngine
@@ -109,6 +98,19 @@ class LlmPipeline(private val context: Context) {
     private fun allowedCategories(): List<String> = loadCategoryCatalog().map { it.label }
 
     private fun allowedCategoryText(): String = allowedCategories().joinToString(", ")
+    private fun toolCategories(): List<String> = allowedCategories() + UNCATEGORIZED.label
+    private fun buildResponseSchema(): String =
+        JSONObject()
+            .put("type", "object")
+            .put("additionalProperties", false)
+            .put("required", JSONArray(listOf("merchant", "amount", "category")))
+            .put("properties", JSONObject()
+                .put("merchant", JSONObject().put("type", "string"))
+                .put("amount", JSONObject().put("type", "number"))
+                .put("category", JSONObject()
+                    .put("type", "string")
+                    .put("enum", JSONArray(toolCategories()))))
+            .toString()
 
     private fun loadCustomRules(): List<RuleDefinition> {
         val prefs = context.applicationContext.getSharedPreferences("nemebudget_prefs", Context.MODE_PRIVATE)
@@ -124,24 +126,20 @@ class LlmPipeline(private val context: Context) {
 
 
     private val systemPrompt = """
-Extract the transaction from the notification using the transaction extractor tool.
-You MUST USE THIS TOOL. DO NOTHING ELSE
+Extract the transaction from the bank notification and reply with one JSON object.
 Rules:
-    Merchant: Prioritize store/payee names. Exclude card/reference numbers.
+    Merchant: Prioritize store/payee names, copied from the notification. Exclude card/reference numbers.
     Amount: Use the transaction value. Ignore balances or limits.
-    Category: Choose the category that best matches the transaction
+    Category: Choose the allowed category that best matches the transaction.
     Fallback: If no transaction is found, return "Error" for merchant and 0.0 for amount.
 Examples:
 Notification: America First Alert: Card Guard Credit Card *3320 $9.13 at SQ *Kiwi Loco Frozen Y.
-Output: {"merchant": "Kiwi Loco Frozen Y", "amount": 9.13, "category": "Dining"}
+Output: {"merchant": "Kiwi Loco Frozen Y", "amount": 9.13, "category": "<one allowed category>"}
 
 Notification: Chase LoLo Hawaiian BBQ, Orem, Utah $15.18
-Output: {"merchant": "Smiths", "amount": 15.18, "category": "Shopping"}
+Output: {"merchant": "LoLo Hawaiian BBQ", "amount": 15.18, "category": "<one allowed category>"}
 
-Infer information from notification content:
-For example if part of the notification mentions a restaurant and there is a dining category:
-Output the name of the restaurant for merchant, and "Dining" for category.
-
+Infer information from notification content. If a notification mentions a zoo, use the zoo's name as the merchant.
 """.trimIndent()
 
 
@@ -149,15 +147,7 @@ Output the name of the restaurant for merchant, and "Dining" for category.
         val modelFile = File(modelPath)
         return modelFile.isFile && modelFile.length() > 0
     }
-private val transactionTool = TransactionToolSet()
   //This stuff is new and right but for the prompt stuff I'm not worrei
-    val conversationConfig = ConversationConfig(
-        systemInstruction = Contents.of(systemPrompt),
-        initialMessages = listOf(
-        ),
-        tools = listOf(tool(transactionTool)), //Also not sure why this is bad
-        samplerConfig = SamplerConfig(topK = 10, topP = 0.95, temperature = 0.8),
-    )
     /**
      * Handles the full flow of generating, verifying, and retrying if the LLM hallucinated.
      */
@@ -174,14 +164,6 @@ private val transactionTool = TransactionToolSet()
         }
     }
 
-    private fun canLoadNativeLib(libName: String): Boolean {
-        return try {
-            System.loadLibrary(libName)
-            true
-        } catch (_: UnsatisfiedLinkError) {
-            false
-        }
-    }
 
 
     private fun memoryInfo(): ActivityManager.MemoryInfo {
@@ -197,7 +179,9 @@ private val transactionTool = TransactionToolSet()
         var lastTx = ExtractedTransaction("Error", 0.0, "Other", false, "Unknown error")
 
         for (attempt in 1..maxAttempts) {
-            Log.d("LlmPipeline", "Extraction attempt $attempt for: $rawNotification")
+            if (BuildConfig.DEBUG) {
+                Log.d("LlmPipeline", "Extraction attempt $attempt for: $rawNotification")
+            }
             val jsonStr = generateJson(currentPrompt)
             val tx = processAndVerify(rawNotification, jsonStr)
 
@@ -213,6 +197,18 @@ private val transactionTool = TransactionToolSet()
                 currentPrompt = buildRetryPrompt(rawNotification, jsonStr, tx.verificationNotes)
             }
         }
+        val hasOtherCategory = allowedCategories().any { it.equals("Other", ignoreCase = true) }
+        if (!hasOtherCategory &&
+            lastTx.category.equals("Other", ignoreCase = true) &&
+            !lastTx.merchant.equals("Error", ignoreCase = true) &&
+            lastTx.amount > 0.0
+        ) {
+            lastTx = lastTx.copy(
+                category = UNCATEGORIZED.label,
+                isVerified = true,
+                verificationNotes = "Autocorrected missing 'Other' category to ${UNCATEGORIZED.label}"
+            )
+        }
 
         ExtractionResult(lastJson, lastTx, (maxAttempts - 1).coerceAtLeast(0))
     }
@@ -222,17 +218,26 @@ private val transactionTool = TransactionToolSet()
      * The core LLM generation call.
      */
     private suspend fun generateJson(userPrompt: String): String = withContext(Dispatchers.IO) {
-        transactionTool.lastResult = null
-        engine().createConversation(conversationConfig).use { conversation ->
-            conversation.sendMessage(userPrompt)
-        }
-        val result = transactionTool.lastResult
-        if (result != null) {
-            """{"merchant": ${JSONObject.quote(result.merchant)}, "amount": ${result.amount}, "category": ${JSONObject.quote(result.category)}}"""
-        } else {
+        val config = ConversationConfig(
+            systemInstruction = Contents.of(systemPrompt),
+            samplerConfig = SamplerConfig(topK = 10, topP = 0.95, temperature = 0.8),
+            maxOutputToken = 200,          // safety cap so a bad run can't ramble
+            enableResponseFormat = true,
+        )
+        try {
+            engine().createConversation(config).use { conversation ->
+                val response = conversation.sendMessage(
+                    userPrompt,
+                    responseFormat = ResponseFormat.json(buildResponseSchema())
+                )
+                Log.d("LlmPipeline", "raw output: [$response]")
+                Log.d("LlmPipeline", "thought channel: [${response.channels["thought"]}]")
+                response.toString()
+            }
+        } catch (e: Exception) {
+            Log.e("LlmPipeline", "Generation failed", e)
             """{"merchant": "Error", "amount": 0.0, "category": "Other"}"""
         }
-
     }
 
     fun processAndVerify(rawNotification: String, llmJsonString: String): ExtractedTransaction {
@@ -282,7 +287,7 @@ private val transactionTool = TransactionToolSet()
                 notes = "FAILED: Amount '$amountString' not found in original text."
             }
 
-            if (!allowedCategories().contains(candidate.category)) {
+            if (!toolCategories().contains(candidate.category)) {
                 isVerified = false
                 notes = "FAILED: Category '${candidate.category}' is not a valid option."
             }
@@ -359,38 +364,29 @@ Correction rules:
     }
 
     private fun extractFirstCompleteJsonObject(text: String): String? {
-        var start = -1
+        var start = text.indexOf('{')
+        while (start != -1) {
+            val candidate = scanObjectFrom(text, start)
+            if (candidate != null && runCatching { JSONObject(candidate) }.isSuccess) return candidate
+            start = text.indexOf('{', start + 1)
+        }
+        return null
+    }
+
+    private fun scanObjectFrom(text: String, start: Int): String? {
         var depth = 0
         var inString = false
         var escaping = false
-
-        for (i in text.indices) {
+        for (i in start until text.length) {
             val c = text[i]
-
-            if (escaping) {
-                escaping = false
-                continue
-            }
-            if (c == '\\' && inString) {
-                escaping = true
-                continue
-            }
-            if (c == '"') {
-                inString = !inString
-                continue
-            }
+            if (escaping) { escaping = false; continue }
+            if (c == '\\' && inString) { escaping = true; continue }
+            if (c == '"') { inString = !inString; continue }
             if (inString) continue
-
-            if (c == '{') {
-                if (depth == 0) start = i
-                depth++
-            } else if (c == '}') {
-                if (depth > 0) {
-                    depth--
-                    if (depth == 0) {
-                        return text.substring(start, i + 1)
-                    }
-                }
+            if (c == '{') depth++
+            else if (c == '}') {
+                depth--
+                if (depth == 0) return text.substring(start, i + 1)
             }
         }
         return null

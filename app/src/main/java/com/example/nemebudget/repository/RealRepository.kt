@@ -41,6 +41,7 @@ import java.util.Calendar
 import java.util.Locale
 import org.json.JSONObject
 import androidx.core.content.edit
+import com.example.nemebudget.BuildConfig
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -245,8 +246,9 @@ class RealRepository(
             withContext(Dispatchers.IO) {
                 val pending = db.rawNotificationDao().getUnprocessedRawNotifications(limit)
                 val total = pending.size
-                Log.d(TAG, "Processing $total pending notifications...")
-
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Processing $total pending notifications...")
+                }
                 var processedCount = 0
                 var completedCount = 0
                 onProgress?.invoke(0, total, null)

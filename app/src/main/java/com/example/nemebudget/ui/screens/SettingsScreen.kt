@@ -55,6 +55,7 @@ import com.example.nemebudget.BuildConfig
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,11 +67,16 @@ import java.util.Calendar
 import androidx.compose.material3.RadioButton
 import java.util.Locale
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.example.nemebudget.R
+import com.mikepenz.aboutlibraries.ui.compose.android.produceLibraries
+import com.mikepenz.aboutlibraries.ui.compose.m3.LibrariesContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -146,7 +152,7 @@ private fun AnchorDateButton(anchorMillis: Long, onAnchorPicked: (Long) -> Unit)
     }
 }
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onOpenManageRules: () -> Unit) {
+fun SettingsScreen(viewModel: SettingsViewModel, onOpenManageRules: () -> Unit, onOpenLicenses: () -> Unit,) {
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -505,9 +511,20 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenManageRules: () -> Unit) 
                                     }
                                     context.startActivity(Intent.createChooser(shareIntent, "Export transactions"))
                                 }
-                            } }) { Text("Export to CSV") }
+                            }
+                        }) { Text("Export to CSV") }
 
                 }
+            }
+            item {
+                ListItem(
+                    modifier = Modifier.clickable(onClick = onOpenLicenses),
+                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                    supportingContent = { Text("Libraries and credits used in this app") },
+                    content = { Text("Open source licenses") },
+                )
             }
         }
 
@@ -534,6 +551,11 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenManageRules: () -> Unit) 
     }
 }
 
+@Composable
+fun LicensesScreen() {
+    val libraries by produceLibraries(R.raw.aboutlibraries)
+    LibrariesContainer(libraries, Modifier.fillMaxSize())
+}
 @Composable
 private fun IgnoreAppsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)

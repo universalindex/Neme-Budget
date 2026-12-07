@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,9 +40,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -286,7 +287,7 @@ private fun BudgetEditBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden )
     ) {
         Column(
             modifier = Modifier
@@ -347,13 +348,15 @@ private fun BudgetEditBottomSheet(
                     )
                 }
                 Slider(
-                    value = sliderValue,
+                    state = rememberSliderState(
+                        value = sliderValue,
+                        trackRange = 0f..sliderMax
+                    ),
                     onValueChange = {
-                        sliderValue = it
-                        limitInput = String.format(Locale.US, "%.2f", it)
-                    },
-                    valueRange = 0f..sliderMax,
-                    modifier = Modifier.fillMaxWidth()
+                                        sliderValue = it
+                                        limitInput = String.format(Locale.US, "%.2f", it)
+                                    },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 

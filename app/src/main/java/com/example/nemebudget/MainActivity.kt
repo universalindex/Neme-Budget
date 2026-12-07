@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,6 +56,7 @@ import com.example.nemebudget.viewmodel.SettingsViewModel
 import com.example.nemebudget.viewmodel.TransactionsViewModel
 import kotlinx.coroutines.launch
 import androidx.core.content.edit
+import com.example.nemebudget.ui.screens.LicensesScreen
 
 private const val APP_PREFS_NAME = "nemebudget_prefs"
 private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
@@ -124,6 +126,8 @@ private fun MainApp() {
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
+        }.onFailure { e ->
+            Log.w("ModelPicker", "Could not take persistable URI permission", e)
         }
 
         appScope.launch {
@@ -240,7 +244,8 @@ private fun MainApp() {
             composable(AppDestination.Settings.route) {
                 SettingsScreen(
                     viewModel = settingsViewModel,
-                    onOpenManageRules = { navController.navigate(AppDestination.ManageRules.route) }
+                    onOpenManageRules = { navController.navigate(AppDestination.ManageRules.route) },
+                    onOpenLicenses = { navController.navigate("licenses") },
                 )
             }
             composable(AppDestination.ManageRules.route) {
@@ -249,6 +254,9 @@ private fun MainApp() {
                     categoryOptions = transactionCategoryOptions,
                     onBack = { navController.popBackStack() }
                 )
+            }
+            composable("licenses") {
+                LicensesScreen(onBack = { navController.popBackStack() })
             }
             composable(
                 route = AppDestination.ResolveError.route,
