@@ -28,7 +28,7 @@
 
 | Callback | Description |
 |----------|-------------|
-| `onListenerConnected()` | Initialize: load SharedPreferences, read `ignoredApps` and `processNow` settings, register `OnSharedPreferenceChangeListener` |
+| `onListenerConnected()` | Initialize: load SharedPreferences, read `ignoredApps` and `processImmediately` settings, register `OnSharedPreferenceChangeListener` |
 | `onListenerDisconnected()` | Request rebind via `NotificationListenerService.requestRebind(this)` to reconnect |
 
 #### Per-Notification Processing (`onNotificationPosted`)

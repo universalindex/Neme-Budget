@@ -276,7 +276,7 @@ The `AppSettings` object is serialized to/from JSON in SharedPreferences. Key ma
 |----------|------|-------------|
 | `ignoredApps` | `["pkg1", "pkg2", ...]` | Package names to skip |
 | `customRules` | `[RuleDefinition, ...]` | User-defined categorization rules |
-| `processNow` | `Boolean` | Process notifications immediately |
+| `processImmediately` | `Boolean` | Process notifications immediately |
 | `customBudgetCategories` | `[CustomBudgetCategory, ...]` | User-defined budget categories with limits |
 | `periodConfig.type` | `"MONTHLY" \| "SEMI_MONTHLY" \| "WEEKLY" \| "BIWEEKLY"` | Budget period type |
 | `periodConfig.startDayOfWeek` | `Int` (Weekly only) | Starting day for weekly periods |

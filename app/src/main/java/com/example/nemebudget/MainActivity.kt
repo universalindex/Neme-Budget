@@ -1,8 +1,6 @@
 package com.example.nemebudget
 
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Context
 import android.content.ComponentName
 import android.content.Intent
@@ -32,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -43,7 +40,6 @@ import androidx.navigation.navArgument
 import androidx.navigation.NavType
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.example.nemebudget.ui.theme.NemeBudgetTheme
-import com.example.nemebudget.db.AppDatabase
 import com.example.nemebudget.ui.dashboard.DashboardScreen
 import com.example.nemebudget.ui.navigation.AppDestination
 import com.example.nemebudget.ui.navigation.bottomDestinations
@@ -89,7 +85,6 @@ private fun MainApp() {
     val dashboardNavigator = app.dashboardNavigator
     val budgetsNavigator = app.budgetsNavigator
     // Open the encrypted database (SQLCipher)
-    val database = remember { AppDatabase.getDatabase(context) }
     // Use RealRepository that reads/writes to the encrypted database
     val dashboardViewModel = remember { DashboardViewModel(repo, dashboardNavigator) }
     val transactionsViewModel = remember { TransactionsViewModel(repo) }
@@ -116,6 +111,7 @@ private fun MainApp() {
     var showModelImportDialog by remember { mutableStateOf(false) }
     var modelImportError by remember { mutableStateOf<String?>(null) }
     var isImportingModel by remember { mutableStateOf(false) }
+    var justFinishedOnboarding by remember { mutableStateOf(false) }
     val appScope = rememberCoroutineScope()
 
     val modelZipPickerLauncher = rememberLauncherForActivityResult(
@@ -172,11 +168,17 @@ private fun MainApp() {
             onFinished = {
                 onboardingPrefs.edit { putBoolean(KEY_ONBOARDING_COMPLETED, true) }
                 onboardingCompleted = true
+                justFinishedOnboarding = true
             }
         )
         return
     }
-
+    LaunchedEffect(justFinishedOnboarding) {
+        if (justFinishedOnboarding) {
+            navigateToTopLevel(AppDestination.Budgets.route)
+            justFinishedOnboarding = false
+        }
+    }
     val postNotificationsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { /* no-op: status is checked on recomposition */ }
@@ -238,7 +240,6 @@ private fun MainApp() {
             composable(AppDestination.Settings.route) {
                 SettingsScreen(
                     viewModel = settingsViewModel,
-                    pipeline = pipeline,
                     onOpenManageRules = { navController.navigate(AppDestination.ManageRules.route) }
                 )
             }
@@ -351,34 +352,9 @@ private fun MainApp() {
     }
 }
 
-/**
- * Helper to post a real Android notification so we can test the BankNotificationListenerService.
- */
-private fun sendTestNotification(context: Context, text: String) {
-    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    val channelId = "test_channel"
-    
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val channel = NotificationChannel(channelId, "Test Notifications", NotificationManager.IMPORTANCE_DEFAULT)
-        notificationManager.createNotificationChannel(channel)
-    }
-
-    val builder = NotificationCompat.Builder(context, channelId)
-        .setSmallIcon(android.R.drawable.ic_dialog_info)
-        .setContentTitle("Neme Test Alert")
-        .setContentText(text)
-        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-
-    notificationManager.notify(System.currentTimeMillis().toInt(), builder.build())
-}
-
 private fun isPostNotificationsGranted(context: Context): Boolean {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+    return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
-    } else {
-        true
-    }
 }
 
 private fun needsLegacyStoragePermission(): Boolean {
@@ -386,8 +362,7 @@ private fun needsLegacyStoragePermission(): Boolean {
 }
 
 private fun isLegacyStoragePermissionGranted(context: Context): Boolean {
-    if (!needsLegacyStoragePermission()) return true
-    return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    return !needsLegacyStoragePermission() || ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 }
 
 private fun isNotificationListenerEnabled(context: Context): Boolean {

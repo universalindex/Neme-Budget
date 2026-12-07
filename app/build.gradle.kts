@@ -7,13 +7,17 @@ plugins {
 
 android {
     namespace = "com.example.nemebudget"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
     assetPacks.add(":model_weights")
 
     defaultConfig {
         applicationId = "com.nemebudget.app"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0"
 
@@ -22,6 +26,17 @@ android {
 
     buildTypes {
         release {
+            isDebuggable = false      // already the default; explicit is clearer
+            isMinifyEnabled = true    // turn on R8 shrinking/obfuscation
+            isShrinkResources = true  // drop unused drawables, strings, etc.
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            signingConfig = signingConfigs.getByName("debug")
+        }
+
+        debug {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -52,11 +67,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.compose.material.icons)
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
+    implementation(libs.litertlm.android)
 
-    // 1. The Official Pre-Compiled MLC LLM Engine (Loaded from your local libs folder)
-
-    // --- NEW: ROOM DATABASE & ENCRYPTION (SQLCIPHER) ---
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
@@ -65,8 +77,6 @@ dependencies {
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

@@ -94,7 +94,6 @@ class TransactionsViewModel(private val repo: AppRepository) : ViewModel() {
                     category = category,
                     date = System.currentTimeMillis(),
                     isAiParsed = false,
-                    confidence = 1.0f,
                     rawNotificationText = "Manual transaction"
                 )
             )
@@ -110,12 +109,6 @@ class TransactionsViewModel(private val repo: AppRepository) : ViewModel() {
     fun restoreTransaction(transaction: Transaction) {
         viewModelScope.launch {
             repo.addTransaction(transaction)
-        }
-    }
-
-    fun updateRejectedItem(id: Int, title: String, text: String, reason: String) {
-        viewModelScope.launch {
-            repo.updateRejectedNotification(id, title, text, reason)
         }
     }
 
@@ -136,7 +129,6 @@ class TransactionsViewModel(private val repo: AppRepository) : ViewModel() {
                     category = category,
                     date = System.currentTimeMillis(),
                     isAiParsed = false,
-                    confidence = 0.85f,
                     rawNotificationText = rawNotificationText
                 )
             )

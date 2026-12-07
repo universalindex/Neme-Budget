@@ -6,6 +6,7 @@ import com.example.nemebudget.model.ModelStatus
 import com.example.nemebudget.model.RejectedNotification
 import com.example.nemebudget.model.Transaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
 
 interface AppRepository {
     fun getAllTransactions(): Flow<List<Transaction>>

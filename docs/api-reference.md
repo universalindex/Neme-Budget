@@ -444,11 +444,11 @@ end = start + 13 days, 23:59:59.999
 4. Evaluate `TransactionalNotificationGate`
 5. If passed: `RawNotificationDao.insert()`
 6. Post "Transaction captured" confirmation notification
-7. If `processNow`: trigger `repo.processPendingNotifications()`
+7. If `processImmediately`: trigger `repo.processPendingNotifications()`
 
 ### Settings Monitoring
 
-`SharedPreferences.OnSharedPreferenceChangeListener` watches `app_settings_json` for changes to `ignoredApps` and `processNow`.
+`SharedPreferences.OnSharedPreferenceChangeListener` watches `app_settings_json` for changes to `ignoredApps` and `processImmediately`.
 
 ---
 

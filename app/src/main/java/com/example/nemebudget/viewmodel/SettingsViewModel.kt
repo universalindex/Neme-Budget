@@ -7,7 +7,6 @@ import com.example.nemebudget.model.ModelStatus
 import com.example.nemebudget.model.RuleDefinition
 import com.example.nemebudget.model.ProcessingState
 import com.example.nemebudget.repository.AppRepository
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -15,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.min
+import kotlin.time.Duration.Companion.milliseconds
 
 class SettingsViewModel(private val repo: AppRepository) : ViewModel() {
 
@@ -62,7 +62,7 @@ class SettingsViewModel(private val repo: AppRepository) : ViewModel() {
 
     fun setProcessNow(enabled: Boolean) {
     viewModelScope.launch {
-        repo.saveSettings(settings.value.copy(processNow = enabled))
+        repo.saveSettings(settings.value.copy(processImmediately = enabled))
     }
 }
     fun updatePeriodConfig(config: BudgetPeriodConfig) {
@@ -111,7 +111,7 @@ class SettingsViewModel(private val repo: AppRepository) : ViewModel() {
         }
     }
 
-    fun processNow() {
+    fun processImmediately() {
         processPendingInternal(limit = 80, startup = false)
     }
 
@@ -136,7 +136,7 @@ class SettingsViewModel(private val repo: AppRepository) : ViewModel() {
         viewModelScope.launch {
             if (startup) {
                 // Let first frame/layout settle before heavy model/database work starts.
-                delay(1200)
+                delay(1200.milliseconds)
             }
 
             val pending = pendingNotificationCount.value

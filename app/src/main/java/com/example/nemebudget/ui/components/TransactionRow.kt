@@ -35,11 +35,6 @@ fun TransactionRow(
     dateLabel: String,
     onEdit: () -> Unit
 ) {
-    val confidenceColor = when {
-        transaction.confidence < 0.75f -> MaterialTheme.colorScheme.error
-        transaction.confidence < 0.9f -> Color(0xFFFFB300)
-        else -> Color(0xFF2E7D32)
-    }
     var showOriginal by remember { mutableStateOf(false) }
 
     Column(
@@ -84,14 +79,6 @@ fun TransactionRow(
                 fontWeight = FontWeight.SemiBold
             )
         }
-        LinearProgressIndicator(
-            progress = { transaction.confidence.coerceIn(0f, 1f) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp),
-            color = confidenceColor,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
-        )
 
         // Collapsible original notification section
         if (transaction.rawNotificationText.isNotBlank()) {

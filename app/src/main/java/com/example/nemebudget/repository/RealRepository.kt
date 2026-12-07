@@ -18,8 +18,6 @@ import com.example.nemebudget.viewmodel.BudgetPeriodConfig
 import com.example.nemebudget.llm.LlmPipeline
 import com.example.nemebudget.model.AppSettings
 import com.example.nemebudget.model.Budget
-import com.example.nemebudget.model.CategoryPresentation
-import com.example.nemebudget.model.CategoryDefinition
 import com.example.nemebudget.model.CustomBudgetCategory
 import com.example.nemebudget.model.ModelStatus
 import com.example.nemebudget.model.RuleAction
@@ -27,7 +25,6 @@ import com.example.nemebudget.model.RuleDefinition
 import com.example.nemebudget.model.RuleField
 import com.example.nemebudget.model.RejectedNotification
 import com.example.nemebudget.model.Transaction
-import com.example.nemebudget.model.activeCategoryOptions
 import com.example.nemebudget.model.resolveActiveCategoryByLabel
 import com.example.nemebudget.pipeline.TransactionalNotificationGate
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +68,7 @@ class RealRepository(
     private val prefs = context.applicationContext.getSharedPreferences("nemebudget_prefs", Context.MODE_PRIVATE)
     private val modelFingerprintKey = "model_fingerprint"
     private val settingsKey = "app_settings_json"
-    private val modelStatusFlow = kotlinx.coroutines.flow.MutableStateFlow(buildCurrentModelStatus())
+    private val modelStatusFlow = MutableStateFlow(buildCurrentModelStatus())
 
     // Persisted in SharedPreferences for now so budget edits survive app restarts without a schema migration.
     private val settingsFlow = MutableStateFlow(loadAppSettingsFromPrefs())
@@ -244,8 +241,7 @@ class RealRepository(
     override suspend fun processPendingNotifications(
         limit: Int,
         onProgress: ((processed: Int, total: Int, currentItemLabel: String?) -> Unit)?
-    ): Int {
-        return processingMutex.withLock {
+    ): Int = processingMutex.withLock {
             withContext(Dispatchers.IO) {
                 val pending = db.rawNotificationDao().getUnprocessedRawNotifications(limit)
                 val total = pending.size
@@ -275,7 +271,7 @@ class RealRepository(
                             return@forEachIndexed
                         }
                         val result = llmPipeline.extractWithRetry(raw.text)
-                        findIgnoreRule(result.transaction.merchant, raw.text)?.let { rule ->
+                        findIgnoreRule(result.transaction.merchant, raw.text)?.let {
                             db.rawNotificationDao().markAsProcessed(raw.id)
                             completedCount++
                             onProgress?.invoke(completedCount, total, label)
@@ -305,7 +301,6 @@ class RealRepository(
                                     ?: UNCATEGORIZED,
                                 date = raw.postTimeMillis,
                                 isAiParsed = true,
-                                confidence = 0.95f,
                                 rawNotificationText = raw.text
                             )
 
@@ -325,7 +320,6 @@ class RealRepository(
                                     category = UNCATEGORIZED,
                                     date = raw.postTimeMillis,
                                     isAiParsed = true,
-                                    confidence = 0.45f,
                                     rawNotificationText = raw.text
                                 )
                                 db.transactionDao().insertTransaction(rescued.toEntity())
@@ -366,7 +360,6 @@ class RealRepository(
                 Log.d(TAG, "Processing complete: $processedCount/$total successful")
                 processedCount
             }
-        }
     }
 
     override fun getRejectedNotifications(): Flow<List<RejectedNotification>> {
@@ -406,7 +399,6 @@ class RealRepository(
             reason = reason.ifBlank { "Edited" }
         )
     }
-
     override suspend fun deleteRejectedNotification(id: Int) {
         db.rawNotificationDao().deleteById(id)
     }
@@ -436,7 +428,7 @@ class RealRepository(
         val rows = db.transactionDao().getAllTransactionsOnce().joinToString("\n") { entity ->
             val tx = entity.toDomain(settingsFlow.value)
             val date = formatter.format(Date(tx.date))
-            "$date,\"${tx.merchant}\",${tx.amount},${tx.category.label},${tx.isAiParsed},${tx.confidence}"
+            "$date,\"${tx.merchant}\",${tx.amount},${tx.category.label},${tx.isAiParsed}"
         }
         return if (rows.isBlank()) header else "$header\n$rows"
     }
@@ -501,7 +493,7 @@ class RealRepository(
                     }
                 } ?: emptySet(),
                 customRules = parseRuleDefinitions(root.optJSONArray("customRules") ?: org.json.JSONArray()),
-                processNow = root.optBoolean("processNow", false),
+                processImmediately = root.optBoolean("processNow", false),
                 customBudgetCategories = root.optJSONArray("customBudgetCategories")?.let { customArray ->
                     buildList {
                         for (index in 0 until customArray.length()) {
@@ -561,7 +553,7 @@ class RealRepository(
                     })
                 }
             })
-            put("processNow", settings.processNow)
+            put("processNow", settings.processImmediately)
             put("customBudgetCategories", org.json.JSONArray().apply {
                 settings.customBudgetCategories.forEach { custom ->
                     put(JSONObject().apply {

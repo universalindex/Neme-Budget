@@ -72,7 +72,6 @@ import java.util.Date
 private const val CATEGORY_LABEL_MAX_LENGTH = 50
 private val CATEGORY_LABEL_ALLOWED = Regex("""^[A-Za-z0-9 !@#$%^&*()_+\-:;.,/?]*$""")
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BudgetsScreen(viewModel: BudgetsViewModel) {
     val budgets by viewModel.budgets.collectAsStateWithLifecycle()
@@ -284,7 +283,6 @@ private fun BudgetEditBottomSheet(
 
     val parsedLimit = limitInput.toDoubleOrNull()
     val canSave = labelInput.trim().isNotBlank() && emojiInput.trim().isNotBlank() && parsedLimit != null && parsedLimit >= 0.0
-    val labelHint = "Max $CATEGORY_LABEL_MAX_LENGTH chars. Allowed: letters, numbers, spaces, and !@#\$%^&*()_+-:;.,/?"
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -440,7 +438,8 @@ private fun AddCustomCategoryDialog(
 
     val parsedLimit = limitInput.toDoubleOrNull()
     val canCreate = labelInput.trim().isNotBlank() && emojiInput.trim().isNotBlank() && parsedLimit != null && parsedLimit > 0.0
-    val labelHint = "Max $CATEGORY_LABEL_MAX_LENGTH chars. Allowed: letters, numbers, spaces, and !@#\$%^&*()_+-:;.,/?"
+    val labelHint =
+        $$"Max $$CATEGORY_LABEL_MAX_LENGTH chars. Allowed: letters, numbers, spaces, and !@#$%^&*()_+-:;.,/?"
 
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -19,7 +19,6 @@ data class TransactionEntity(
     val categoryEmoji: String,
     val date: Long,
     val isAiParsed: Int,
-    val confidence: Float,
     val rawNotificationText: String
 ) {
     fun toDomain(settings: AppSettings? = null): Transaction {
@@ -41,7 +40,6 @@ data class TransactionEntity(
             category = resolvedCategory,
             date = date,
             isAiParsed = isAiParsed == 1,
-            confidence = confidence,
             rawNotificationText = rawNotificationText
         )
     }
@@ -57,7 +55,6 @@ fun Transaction.toEntity(): TransactionEntity {
         categoryEmoji = category.emoji,
         date = date,
         isAiParsed = if (isAiParsed) 1 else 0,
-        confidence = confidence,
         rawNotificationText = rawNotificationText
     )
 }

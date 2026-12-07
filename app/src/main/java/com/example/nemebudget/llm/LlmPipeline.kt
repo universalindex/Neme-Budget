@@ -73,12 +73,6 @@ class LlmPipeline(private val context: Context) {
     companion object {
         private val engineLock = Any()
         private var sharedEngine: Engine? = null
-        fun shutdown() {
-            synchronized(engineLock) {
-                sharedEngine?.close()
-                sharedEngine = null
-            }
-        }
     }
 
     private fun engine(): Engine {
@@ -151,20 +145,6 @@ Output the name of the restaurant for merchant, and "Dining" for category.
 """.trimIndent()
 
 
-
-
-    private fun installModelFromBundledAssets(targetFile: File): Boolean {
-        val assetName = context.assets.list("")?.firstOrNull { it.endsWith(".litertlm") } ?: return false
-        return try {
-            targetFile.parentFile?.mkdirs()
-            context.assets.open(assetName).use { input ->
-                FileOutputStream(targetFile).use { output -> input.copyTo(output) }
-            }
-            targetFile.isFile && targetFile.length() > 0
-        } catch (_: Exception) {
-            false
-        }
-    }
     fun isModelInstalled(): Boolean {
         val modelFile = File(modelPath)
         return modelFile.isFile && modelFile.length() > 0
@@ -193,17 +173,7 @@ private val transactionTool = TransactionToolSet()
             false
         }
     }
-    suspend fun getBestLlmDevice(): String = withContext(Dispatchers.IO) {
-        // Try NPU first
-        if (canLoadNativeLib("Placeholder")) {
-            return@withContext "NPU"  //Todo NPU integration Figure out how to get AOT bianaries up for common phones Not SUPER important though it's pretty light weight as is
-        }
-        if (canLoadNativeLib("vndksupport")) {
-            return@withContext "GPU"
-        }
-        else
-            return@withContext "CPU"
-    }
+
     private fun canLoadNativeLib(libName: String): Boolean {
         return try {
             System.loadLibrary(libName)
@@ -212,9 +182,6 @@ private val transactionTool = TransactionToolSet()
             false
         }
     }
-
-    private fun Long.toMb(): String = String.format(Locale.US, "%.1f", this / (1024.0 * 1024.0))
-
 
 
     private fun memoryInfo(): ActivityManager.MemoryInfo {

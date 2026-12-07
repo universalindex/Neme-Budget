@@ -260,7 +260,6 @@ val grouped = filteredTransactions.groupBy { txn ->
 ```kotlin
 // ModalBottomSheet slides up on tap
 // Fields: Merchant (OutlinedTextField), Category (dropdown ExposedDropdownMenu), Amount
-// Footer note: "Correcting this teaches the AI your preferences"
 // On Save → viewModel.saveEdit(transaction)
 //   which also appends "${oldMerchant} = ${newCategory}" to AppSettings.customRules
 //   Noah's AI will pick this up on the next notification automatically

@@ -106,7 +106,7 @@ Scaffold
 
 **Key components:**
 - **Permissions card** — Shows status of Notification Listener and Post Notifications with grant buttons
-- **Process immediately toggle** — `processNow` setting from `SettingsViewModel`
+- **Process immediately toggle** — `processImmediately` setting from `SettingsViewModel`
 - **Budget Period controls** — Radio buttons for Monthly / SemiMonthly / Weekly / Biweekly. Weekly shows day-of-week chips; Biweekly shows anchor date picker.
 - **Model Status** — Indicator with progress bar showing model installation status
 - **Test Notification Generator** (DEBUG only) — Title/text input fields + "Post Test Notification" button for testing the notification listener pipeline

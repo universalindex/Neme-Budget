@@ -13,18 +13,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import android.content.SharedPreferences
-import android.content.Context
 import org.json.JSONObject
 import android.os.Build
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.example.nemebudget.MainActivity
 import com.example.nemebudget.NemeApp
 import com.example.nemebudget.repository.AppRepository
+import kotlinx.coroutines.cancel
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * 1. The Interceptor
@@ -54,12 +58,16 @@ class BankNotificationListenerService : NotificationListenerService() {
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key == "app_settings_json") loadSettings()
     }
-    private fun processNowInBackground() {
+    private fun captureAndMaybeProcess(packageName: String, postTime: Long, title: String, text: String) {
         serviceScope.launch {
             try {
-                repo.processPendingNotifications(limit = 10)
+                saveToEncryptedVault(packageName, postTime, title, text)  // finishes first
+                notifyCaptured()                                           // only after a successful save
+                if (processImmediately) repo.processPendingNotifications(limit = 10)
+            } catch (e: CancellationException) {
+                throw e   // let coroutine cancellation pass through
             } catch (t: Throwable) {
-                Log.e("BankListener", "Immediate processing failed", t)
+                Log.e("BankListener", "Capture/process failed", t)
             }
         }
     }
@@ -76,16 +84,34 @@ class BankNotificationListenerService : NotificationListenerService() {
             )
         }
 
+// 1. Create an Intent targeting your MainActivity with a routing instruction
+        val intent = Intent(this, MainActivity::class.java).apply {
+            // Prevents creating a duplicate instance if the app is already open
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("NAVIGATE_TO", "Transactions")
+        }
+
+// 2. Wrap it in a PendingIntent
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            CAPTURE_NOTIFICATION_ID, // Use a unique request code so extras aren't overwritten
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+// 3. Attach it to your notification
         val notification = NotificationCompat.Builder(this, CAPTURE_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Transaction captured")
             .setContentText("Saved for processing")
+            .setContentIntent(pendingIntent) // <-- Triggers on tap
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .build()
+
         manager.notify(CAPTURE_NOTIFICATION_ID, notification)
     }
-    @Volatile private var processNow = false
+    @Volatile private var processImmediately = false
 
     private fun loadSettings() {
         val root = try {
@@ -101,11 +127,11 @@ class BankNotificationListenerService : NotificationListenerService() {
                 }
             }
         }
-        processNow = root?.optBoolean("processNow", false) ?: false
+        processImmediately = root?.optBoolean("processNow", false) ?: false
     }
     override fun onListenerConnected() {
         super.onListenerConnected()
-        prefs = applicationContext.getSharedPreferences("nemebudget_prefs", Context.MODE_PRIVATE)
+        prefs = applicationContext.getSharedPreferences("nemebudget_prefs", MODE_PRIVATE)
         loadSettings()
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         Log.d("BankListener", "Service Connected! Monitoring for bank alerts.")
@@ -114,22 +140,19 @@ class BankNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        super.onListenerConnected()
-        prefs = applicationContext.getSharedPreferences("nemebudget_prefs", Context.MODE_PRIVATE)
-        loadSettings()
-        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         Log.w("BankListener", "Listener disconnected by system. Requesting rebind.")
             try {
                 val component = ComponentName(applicationContext, BankNotificationListenerService::class.java)
-                NotificationListenerService.requestRebind(component)
+                requestRebind(component)
                 Log.i("BankListener", "Rebind request submitted for notification listener.")
             } catch (t: Throwable) {
                 Log.e("BankListener", "Failed to request listener rebind.", t)
             }
     }
-    private fun wordsRegex(words: Set<String>): Regex {
-        val alternation = words.joinToString("|") { Regex.escape(it) }
-        return Regex("""(?<!\w)(?:$alternation)(?!\w)""")
+    override fun onDestroy() {
+        if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        serviceScope.cancel()
+        super.onDestroy()
     }
 
     /**
@@ -161,7 +184,6 @@ class BankNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (packageName in ignoredApps) return
         super.onNotificationPosted(sbn)
         if (sbn == null) return
 
@@ -193,33 +215,22 @@ class BankNotificationListenerService : NotificationListenerService() {
         val gate = TransactionalNotificationGate.evaluate(title = title, text = text)
         if (gate.passed) {
             Log.d("BankListener", "Match found! Saving to encrypted database.")
-            saveToEncryptedVault(packageName, sbn.postTime, title, text)
-            notifyCaptured()
-            if (processNow) processNowInBackground()
+            captureAndMaybeProcess(packageName, sbn.postTime, title, text)
         } else {
             Log.d("BankListener", "Skipped at scan-time gate: ${gate.reason}")
         }
     }
 
-    private fun saveToEncryptedVault(packageName: String, postTime: Long, title: String, text: String) {
-        serviceScope.launch {
-            try {
-                val db = AppDatabase.getDatabase(applicationContext)
-                val dao = db.rawNotificationDao()
-
-                val rawNotif = RawNotification(
-                    packageName = packageName,
-                    postTimeMillis = postTime,
-                    title = title,
-                    text = text
-                )
-
-                dao.insert(rawNotif)
-                Log.d("BankListener", "Notification encrypted and secured.")
-
-            } catch (e: Exception) {
-                Log.e("BankListener", "Database Error: ${e.message}")
-            }
-        }
+    private suspend fun saveToEncryptedVault(packageName: String, postTime: Long, title: String, text: String) {
+        val dao = AppDatabase.getDatabase(applicationContext).rawNotificationDao()
+        dao.insert(
+            RawNotification(
+                packageName = packageName,
+                postTimeMillis = postTime,
+                title = title,
+                text = text
+            )
+        )
+        Log.d("BankListener", "Notification encrypted and secured.")
     }
 }

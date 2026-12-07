@@ -4,7 +4,6 @@ import com.example.nemebudget.viewmodel.BudgetPeriodConfig
 
 enum class TransactionType(val label: String) {
     EXPENSE("Expense"),
-    INCOME("Income")
 }
 
 data class Transaction(
@@ -14,7 +13,6 @@ data class Transaction(
     val category: CategoryDefinition,
     val date: Long,
     val isAiParsed: Boolean,
-    val confidence: Float,
     val rawNotificationText: String = "",
     val type: TransactionType = TransactionType.EXPENSE
 )
@@ -39,10 +37,6 @@ data class Budget(
 
 
 val UNCATEGORIZED = CategoryDefinition(id = "uncategorized", label = "Uncategorized", emoji = "❓")
-data class CategoryPresentation(
-    val label: String,
-    val emoji: String
-)
 
 data class CustomBudgetCategory(
     val id: String,
@@ -97,10 +91,6 @@ fun AppSettings.resolveCategoryByLabel(categoryLabel: String): CategoryDefinitio
     return allCategoryOptions().firstOrNull { it.label.equals(categoryLabel, ignoreCase = true) }
 }
 
-fun AppSettings.resolveActiveCategoryById(categoryId: String): CategoryDefinition? {
-    return activeCategoryOptions().firstOrNull { it.id.equals(categoryId, ignoreCase = true) }
-}
-
 fun AppSettings.resolveActiveCategoryByLabel(categoryLabel: String): CategoryDefinition? {
     return activeCategoryOptions().firstOrNull { it.label.equals(categoryLabel, ignoreCase = true) }
 }
@@ -111,7 +101,7 @@ data class AppSettings(
     val customBudgetCategories: List<CustomBudgetCategory> = emptyList(),
     val hiddenCategoryIds: Set<String> = emptySet(),
     val periodConfig: BudgetPeriodConfig = BudgetPeriodConfig.Monthly,
-    val processNow: Boolean = false
+    val processImmediately: Boolean = false
 )
 
 data class RejectedNotification(

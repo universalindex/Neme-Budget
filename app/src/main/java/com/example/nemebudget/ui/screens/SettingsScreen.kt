@@ -9,10 +9,10 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import com.example.nemebudget.viewmodel.BudgetPeriodConfig
-import androidx.compose.runtime.rememberCoroutineScope
 import android.app.DatePickerDialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -31,7 +31,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
-import kotlinx.coroutines.launch
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -44,7 +43,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,12 +54,10 @@ import androidx.compose.ui.Modifier
 import com.example.nemebudget.BuildConfig
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.nemebudget.llm.LlmPipeline
 import com.example.nemebudget.model.ProcessingState
 import com.example.nemebudget.viewmodel.SettingsViewModel
 import java.text.SimpleDateFormat
@@ -70,8 +66,16 @@ import java.util.Calendar
 import androidx.compose.material3.RadioButton
 import java.util.Locale
 import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.app.NotificationCompat
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
 private data class DeviceAppItem(
     val label: String,
     val packageName: String
@@ -89,7 +93,6 @@ private fun PeriodTypeRow(label: String, selected: Boolean, onClick: () -> Unit)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DayOfWeekChipRow(
     selectedDay: Int,
@@ -108,7 +111,7 @@ private fun DayOfWeekChipRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        days.forEach { (day, label) ->
+        days.forEach { [day, label] ->
             FilterChip(                       // use whichever chip type your old code used
                 selected = selectedDay == day,
                 onClick = { onDaySelected(day) },
@@ -143,7 +146,7 @@ private fun AnchorDateButton(anchorMillis: Long, onAnchorPicked: (Long) -> Unit)
     }
 }
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, pipeline: LlmPipeline, onOpenManageRules: () -> Unit) {
+fun SettingsScreen(viewModel: SettingsViewModel, onOpenManageRules: () -> Unit) {
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -152,21 +155,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, pipeline: LlmPipeline, onOpenMa
             Toast.makeText(context, "Notification permission is required for test alerts.", Toast.LENGTH_SHORT).show()
         }
     }
-    val scope = rememberCoroutineScope()
-    val modelFilePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri?.let {
-            scope.launch {
-                val success = pipeline.installModelFromUri(it)
-                if (success) {
-                    viewModel.refreshModelStatus() // however your ViewModel exposes this
-                }
-            }
-        }
-    }
+
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val modelStatus by viewModel.modelStatus.collectAsStateWithLifecycle()
     val totalCount by viewModel.totalCount.collectAsStateWithLifecycle()
     val pendingCount by viewModel.pendingNotificationCount.collectAsStateWithLifecycle()
     val processingState by viewModel.processingState.collectAsStateWithLifecycle()
@@ -177,8 +167,13 @@ fun SettingsScreen(viewModel: SettingsViewModel, pipeline: LlmPipeline, onOpenMa
         mutableStateOf("Card Guard Credit Card *3320 $9.13 at SQ *KIWI LOCO FROZEN Y. Tap for details.")
     }
     val timeFormatter = remember { SimpleDateFormat("h:mm a", Locale.US) }
-    val listenerEnabled = isNotificationListenerEnabled(context)
-    val postNotificationsGranted = isPostNotificationsGranted(context)
+    var listenerEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
+    var postNotificationsGranted by remember { mutableStateOf(isPostNotificationsGranted(context)) }
+    val scope = rememberCoroutineScope()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        listenerEnabled = isNotificationListenerEnabled(context)
+        postNotificationsGranted = isPostNotificationsGranted(context)
+    }
 
     if (showIgnoreAppsSubmenu) {
         IgnoreAppsScreen(
@@ -252,7 +247,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, pipeline: LlmPipeline, onOpenMa
                         )
                     }
                     Switch(
-                        checked = settings.processNow,
+                        checked = settings.processImmediately,
                         onCheckedChange = viewModel::setProcessNow
                     )
                 }
@@ -342,7 +337,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, pipeline: LlmPipeline, onOpenMa
 
         item {
             Text(
-                "Ignored apps are saved immediately and apply to notification ingest once the listener pipeline is connected.",
+                "Select apps here to prevent their notifications from ever being processed.",
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -372,38 +367,12 @@ fun SettingsScreen(viewModel: SettingsViewModel, pipeline: LlmPipeline, onOpenMa
 
         item {
             Text(
-                "Rules are now typed: choose a field, enter what to match, then pick an action (set category or set merchant). The app applies them after LLM extraction.",
+                "Rules allow you to create hardcoded shortcuts to override LLM behavior For example you can make a rule that every time a notification has the text McD it automatically" +
+                        " has the merchant McDonalds.",
                 style = MaterialTheme.typography.bodySmall
             )
         }
 
-        item { HorizontalDivider() }
-
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Model Status", style = MaterialTheme.typography.titleMedium)
-                    if (!modelStatus.isDownloaded) {
-                        Text("Downloading (one-time, ${modelStatus.modelSizeLabel})")
-                        LinearProgressIndicator(
-                            progress = { modelStatus.downloadProgress },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = "Model ready",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text("Model Ready")
-                        }
-                    }
-                }
-            }
-        }
         if (BuildConfig.DEBUG) {
         item { HorizontalDivider() }
 
@@ -467,24 +436,11 @@ fun SettingsScreen(viewModel: SettingsViewModel, pipeline: LlmPipeline, onOpenMa
                 is ProcessingState.Processing -> "Processing ${state.processedCount}/${state.totalCount}"
                 else -> "Process Now"
             }
-            Button(onClick = viewModel::processNow, enabled = !isRunning, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = viewModel::processImmediately, enabled = !isRunning, modifier = Modifier.fillMaxWidth()) {
                 Text(buttonLabel)
             }
         }
 
-        item {
-            Button(onClick = {
-                viewModel.exportCsv { csvString ->
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/csv"
-                        putExtra(Intent.EXTRA_TEXT, csvString)
-                    }
-                    context.startActivity(Intent.createChooser(shareIntent, "Export transactions"))
-                }
-            }) {
-                Text("Export to CSV")
-            }
-        }
 
         item {
             when (val state = processingState) {
@@ -521,6 +477,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, pipeline: LlmPipeline, onOpenMa
                 ProcessingState.Idle -> Unit
             }
         }
+
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
@@ -532,6 +489,24 @@ fun SettingsScreen(viewModel: SettingsViewModel, pipeline: LlmPipeline, onOpenMa
                     ) {
                         Text("Wipe All Data")
                     }
+                        Button(onClick = {
+                            viewModel.exportCsv { csvString ->
+                                scope.launch {
+                                    val uri = withContext(Dispatchers.IO) {
+                                        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                                        val file = File(dir, "transactions.csv")
+                                        file.writeText(csvString)
+                                        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                    }
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/csv"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "Export transactions"))
+                                }
+                            } }) { Text("Export to CSV") }
+
                 }
             }
         }
@@ -560,22 +535,20 @@ fun SettingsScreen(viewModel: SettingsViewModel, pipeline: LlmPipeline, onOpenMa
 }
 
 @Composable
-private fun IgnoreAppsScreen(
-    viewModel: SettingsViewModel,
-    onBack: () -> Unit
-) {
+private fun IgnoreAppsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     var deviceApps by remember { mutableStateOf<List<DeviceAppItem>>(emptyList()) }
     var searchQuery by remember { mutableStateOf("") }
-    var manualPackageInput by remember { mutableStateOf("") }
+
 
     LaunchedEffect(context) {
         deviceApps = loadInstalledLaunchableApps(context.packageManager)
     }
 
     val combinedApps = remember(deviceApps, settings.ignoredApps, viewModel.knownSpamApps) {
-        buildMap<String, DeviceAppItem> {
+        buildMap {
             viewModel.knownSpamApps.forEach { known ->
                 put(known.packageName, DeviceAppItem(label = known.label, packageName = known.packageName))
             }
@@ -625,22 +598,6 @@ private fun IgnoreAppsScreen(
                 label = { Text("Search apps or package name") },
                 modifier = Modifier.fillMaxWidth()
             )
-        }
-
-
-        item {
-            Button(
-                onClick = {
-                    val pkg = manualPackageInput.trim()
-                    if (pkg.isNotBlank()) {
-                        viewModel.setIgnoredApp(pkg, ignored = true)
-                        manualPackageInput = ""
-                    }
-                },
-                enabled = manualPackageInput.trim().isNotBlank()
-            ) {
-                Text("Add To Ignore List")
-            }
         }
 
         items(filteredApps) { app ->

@@ -53,7 +53,6 @@ import com.example.nemebudget.model.RuleField
 import com.example.nemebudget.viewmodel.SettingsViewModel
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManageRulesScreen(
 	viewModel: SettingsViewModel,
@@ -277,7 +276,6 @@ private fun AddRuleSheet(
 		}
 	}
 }
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> ChipGroup(
 	title: String,
