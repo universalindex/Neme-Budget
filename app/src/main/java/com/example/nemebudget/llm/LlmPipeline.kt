@@ -62,6 +62,7 @@ class LlmPipeline(private val context: Context) {
     private fun engine(): Engine {
         synchronized(engineLock) {
             sharedEngine?.let { return it }
+
             if (!isModelInstalled()) {
                 throw IllegalStateException("Missing model file at $modelPath")
             }
@@ -69,15 +70,28 @@ class LlmPipeline(private val context: Context) {
             if (!hasEnoughAvailableMemory(requiredBytes)) {
                 throw IllegalStateException("Not enough available memory to load the model. Try closing other apps.")
             }
-            val newEngine = Engine(EngineConfig(
-                modelPath = modelPath,
-                backend = Backend.GPU(),
-                cacheDir = context.cacheDir.path,
-                // Update this line after a few litertllm updates, this is currently set to get around a bug there where speculitive decoding breaks json constraint
-                speculativeDecodingConfig = SpeculativeDecodingConfig(SpeculativeDecodingMode.OFF)))
-            newEngine.initialize()
+            val newEngine = try {
+                buildEngine(Backend.GPU()).also { it.initialize() }
+            } catch (e: Exception) {
+                Log.w("LlmPipeline", "GPU init failed, falling back to CPU", e)
+                buildEngine(Backend.CPU()).also { it.initialize() }
+            }
             sharedEngine = newEngine
             return newEngine
+        }
+    }
+
+    private fun buildEngine(backend: Backend) = Engine(EngineConfig(
+        modelPath = modelPath,
+        backend = backend,
+        maxNumTokens = 512,
+        cacheDir = context.cacheDir.path,
+        speculativeDecodingConfig = SpeculativeDecodingConfig(SpeculativeDecodingMode.OFF)
+    ))
+    fun release() {
+        synchronized(engineLock) {
+            runCatching { sharedEngine?.close() }
+            sharedEngine = null
         }
     }
     private fun hasEnoughAvailableMemory(requiredBytes: Long): Boolean {
@@ -230,8 +244,10 @@ Infer information from notification content. If a notification mentions a zoo, u
                     userPrompt,
                     responseFormat = ResponseFormat.json(buildResponseSchema())
                 )
-                Log.d("LlmPipeline", "raw output: [$response]")
-                Log.d("LlmPipeline", "thought channel: [${response.channels["thought"]}]")
+                if (BuildConfig.DEBUG) {
+                    Log.d("LlmPipeline", "raw output: [$response]")
+                    Log.d("LlmPipeline", "thought channel: [${response.channels["thought"]}]")
+                }
                 response.toString()
             }
         } catch (e: Exception) {

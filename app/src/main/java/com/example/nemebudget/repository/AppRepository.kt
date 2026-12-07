@@ -3,6 +3,7 @@ package com.example.nemebudget.repository
 import com.example.nemebudget.model.AppSettings
 import com.example.nemebudget.model.Budget
 import com.example.nemebudget.model.ModelStatus
+import com.example.nemebudget.model.ProcessingState
 import com.example.nemebudget.model.RejectedNotification
 import com.example.nemebudget.model.Transaction
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +37,7 @@ interface AppRepository {
     suspend fun deleteRejectedNotification(id: Int)
 
     fun getModelStatus(): Flow<ModelStatus> // Persists the optimization flag once AOT shader compilation completes
+    fun getProcessingState(): Flow<ProcessingState>
     suspend fun refreshModelStatus()
 
     suspend fun getTotalTransactionCount(): Int

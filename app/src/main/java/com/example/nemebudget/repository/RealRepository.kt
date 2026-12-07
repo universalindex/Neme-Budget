@@ -42,8 +42,10 @@ import java.util.Locale
 import org.json.JSONObject
 import androidx.core.content.edit
 import com.example.nemebudget.BuildConfig
+import com.example.nemebudget.model.ProcessingState
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * RealRepository - The TRUE data source that connects the UI to the database.
@@ -66,8 +68,10 @@ class RealRepository(
 
     private val TAG = "RealRepository"
     private val processingMutex = Mutex()
+    private val processingStateFlow = MutableStateFlow<ProcessingState>(ProcessingState.Idle)
     private val prefs = context.applicationContext.getSharedPreferences("nemebudget_prefs", Context.MODE_PRIVATE)
     private val modelFingerprintKey = "model_fingerprint"
+    override fun getProcessingState(): Flow<ProcessingState> = processingStateFlow
     private val settingsKey = "app_settings_json"
     private val modelStatusFlow = MutableStateFlow(buildCurrentModelStatus())
 
@@ -243,6 +247,7 @@ class RealRepository(
         limit: Int,
         onProgress: ((processed: Int, total: Int, currentItemLabel: String?) -> Unit)?
     ): Int = processingMutex.withLock {
+        try{
             withContext(Dispatchers.IO) {
                 val pending = db.rawNotificationDao().getUnprocessedRawNotifications(limit)
                 val total = pending.size
@@ -251,7 +256,15 @@ class RealRepository(
                 }
                 var processedCount = 0
                 var completedCount = 0
-                onProgress?.invoke(0, total, null)
+                val report: (Int, Int, String?) -> Unit = { done, all, label ->
+                    processingStateFlow.value = ProcessingState.Processing(
+                        processedCount = done.coerceAtMost(all),
+                        totalCount = all,
+                        currentItemLabel = label
+                    )
+                    onProgress?.invoke(done, all, label)
+                }
+                report(0, total, null)
 
                 pending.forEachIndexed { index, raw ->
                     val label = raw.title.ifBlank { raw.text.take(48) }
@@ -261,7 +274,7 @@ class RealRepository(
                             Log.d(TAG, "Skipped rawId=${raw.id} before LLM: ${gate.reason}")
                             db.rawNotificationDao().markAsProcessed(raw.id)
                             completedCount++
-                            onProgress?.invoke(completedCount, total, label)
+                            report(completedCount, total, label)
                             if ((index + 1) % 5 == 0) yield()
                             return@forEachIndexed
                         }
@@ -269,14 +282,14 @@ class RealRepository(
                             Log.d(TAG, "Ignored rawId=${raw.id} by rule: ${rule.displayLabel()}")
                             db.rawNotificationDao().markAsProcessed(raw.id)
                             completedCount++
-                            onProgress?.invoke(completedCount, total, label)
+                            report(completedCount, total, label)
                             return@forEachIndexed
                         }
                         val result = llmPipeline.extractWithRetry(raw.text)
                         findIgnoreRule(result.transaction.merchant, raw.text)?.let {
                             db.rawNotificationDao().markAsProcessed(raw.id)
                             completedCount++
-                            onProgress?.invoke(completedCount, total, label)
+                            report(completedCount, total, label)
                             return@forEachIndexed
                         }
                         val rejectReason = rejectionReasonFor(
@@ -290,7 +303,7 @@ class RealRepository(
                             }
                             Log.w(TAG, "✗ Rejected extraction for rawId=${raw.id}: $rejectReason")
                             completedCount++
-                            onProgress?.invoke(completedCount, total, label)
+                            report(completedCount, total, label)
                             if ((index + 1) % 5 == 0) yield()
                             return@forEachIndexed
                         }
@@ -340,14 +353,14 @@ class RealRepository(
 
                         db.rawNotificationDao().markAsProcessed(raw.id)
                         completedCount++
-                        onProgress?.invoke(completedCount, total, label)
+                        report(completedCount, total, label)
                         if ((index + 1) % 5 == 0) yield()
 
                     } catch (e: Exception) {
                         Log.e(TAG, "Error processing notification ${raw.id}", e)
                         db.rawNotificationDao().markAsFailed(raw.id, e.message ?: "Unknown error")
                         completedCount++
-                        onProgress?.invoke(completedCount, total, label)
+                        report(completedCount, total, label)
                         if ((index + 1) % 5 == 0) yield()
                     }
                 }
@@ -360,9 +373,23 @@ class RealRepository(
                 refreshModelStatus()
 
                 Log.d(TAG, "Processing complete: $processedCount/$total successful")
+                processingStateFlow.value = ProcessingState.Success(
+                    processedCount = processedCount,
+                    completedAtMillis = System.currentTimeMillis()
+                )
                 processedCount
             }
+        } catch (e: CancellationException) {
+            processingStateFlow.value = ProcessingState.Idle
+            throw e
+        } catch (t: Throwable) {
+            processingStateFlow.value = ProcessingState.Error(t.message ?: "Processing failed")
+            throw t
+        } finally {
+            llmPipeline.release()
+        }
     }
+
 
     override fun getRejectedNotifications(): Flow<List<RejectedNotification>> {
         return db.rawNotificationDao().getRejectedNotifications().map { rows ->

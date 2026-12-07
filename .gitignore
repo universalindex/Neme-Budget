@@ -25,6 +25,7 @@ app/local.properties
 *.class
 *.hprof
 *.so
+*.aab
 
 # Signing keys
 *.keystore

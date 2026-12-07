@@ -70,11 +70,19 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.nemebudget.R
+import com.example.nemebudget.llm.LlmProcessingService
 import com.mikepenz.aboutlibraries.ui.compose.android.produceLibraries
 import com.mikepenz.aboutlibraries.ui.compose.m3.LibrariesContainer
 import kotlinx.coroutines.Dispatchers
@@ -442,7 +450,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenManageRules: () -> Unit, 
                 is ProcessingState.Processing -> "Processing ${state.processedCount}/${state.totalCount}"
                 else -> "Process Now"
             }
-            Button(onClick = viewModel::processImmediately, enabled = !isRunning, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { viewModel.processImmediately { limit -> LlmProcessingService.start(context) } }) {
                 Text(buttonLabel)
             }
         }
@@ -525,6 +533,29 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenManageRules: () -> Unit, 
                     supportingContent = { Text("Libraries and credits used in this app") },
                     content = { Text("Open source licenses") },
                 )
+            }
+            item {
+                val annotatedString = buildAnnotatedString {
+                    append("Click ")
+
+                    withLink(
+                        LinkAnnotation.Url(
+                            url = "https://universalindex.github.io/Neme-Budget/PRIVACY",
+                            styles = TextLinkStyles(
+                                style = SpanStyle(
+                                    color = Color(0xFF1A73E8),
+                                    textDecoration = TextDecoration.Underline
+                                )
+                            )
+                        )
+                    ) {
+                        append("Privacy Policy")
+                    }
+
+
+                }
+
+                Text(text = annotatedString)
             }
         }
 

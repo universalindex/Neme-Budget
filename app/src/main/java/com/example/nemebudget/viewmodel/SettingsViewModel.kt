@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.min
@@ -36,6 +37,8 @@ class SettingsViewModel(private val repo: AppRepository) : ViewModel() {
             SharingStarted.WhileSubscribed(5_000),
             ModelStatus(isDownloaded = false, downloadProgress = 0f, modelSizeLabel = "Unknown")
         )
+    val processingState: StateFlow<ProcessingState> = repo.getProcessingState()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProcessingState.Idle)
 
 
     fun refreshModelStatus() {
@@ -47,7 +50,6 @@ class SettingsViewModel(private val repo: AppRepository) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     private val _processingState = MutableStateFlow<ProcessingState>(ProcessingState.Idle)
-    val processingState: StateFlow<ProcessingState> = _processingState
 
     private val _isOptimizing = MutableStateFlow(false)
     val isOptimizing: StateFlow<Boolean> = _isOptimizing
@@ -111,15 +113,13 @@ class SettingsViewModel(private val repo: AppRepository) : ViewModel() {
         }
     }
 
-    fun processImmediately() {
-        processPendingInternal(limit = 80, startup = false)
+    fun processImmediately(startService: (limit: Int) -> Unit) {
+        viewModelScope.launch {
+            if (repo.getPendingNotificationCount().first() > 0) startService(80)
+        }
     }
 
-    fun processOnAppOpenIfNeeded() {
-        if (hasAttemptedStartupProcessing) return
-        hasAttemptedStartupProcessing = true
-        processPendingInternal(limit = 20, startup = true)
-    }
+
 
     fun exportCsv(onReady: (String) -> Unit) {
         viewModelScope.launch {
@@ -132,48 +132,7 @@ class SettingsViewModel(private val repo: AppRepository) : ViewModel() {
             repo.saveSettings(updated)
         }
     }
-    private fun processPendingInternal(limit: Int, startup: Boolean) {
-        viewModelScope.launch {
-            if (startup) {
-                // Let first frame/layout settle before heavy model/database work starts.
-                delay(1200.milliseconds)
-            }
 
-            val pending = pendingNotificationCount.value
-            if (pending <= 0) {
-                if (!startup) {
-                    _processingState.value = ProcessingState.Success(
-                        processedCount = 0,
-                        completedAtMillis = System.currentTimeMillis()
-                    )
-                }
-                return@launch
-            }
-
-            val total = min(pending, limit)
-            _processingState.value = ProcessingState.Processing(
-                processedCount = 0,
-                totalCount = total,
-                currentItemLabel = null
-            )
-            try {
-                val processed = repo.processPendingNotifications(limit) { done, all, current ->
-                    _processingState.value = ProcessingState.Processing(
-                        processedCount = done.coerceAtMost(all),
-                        totalCount = all,
-                        currentItemLabel = current
-                    )
-                }
-                refreshCount()
-                _processingState.value = ProcessingState.Success(
-                    processedCount = processed,
-                    completedAtMillis = System.currentTimeMillis()
-                )
-            } catch (t: Throwable) {
-                _processingState.value = ProcessingState.Error(t.message ?: "Processing failed")
-            }
-        }
-    }
 
     private fun refreshCount() {
         viewModelScope.launch {

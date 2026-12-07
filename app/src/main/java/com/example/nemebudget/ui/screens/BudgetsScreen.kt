@@ -446,7 +446,7 @@ private fun AddCustomCategoryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add custom budget") },
+        title = { Text("Add budget") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(

@@ -25,6 +25,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.nemebudget.MainActivity
 import com.example.nemebudget.NemeApp
+import com.example.nemebudget.llm.LlmProcessingService
 import com.example.nemebudget.repository.AppRepository
 import kotlinx.coroutines.cancel
 import java.util.concurrent.ConcurrentHashMap
@@ -58,12 +59,19 @@ class BankNotificationListenerService : NotificationListenerService() {
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key == "app_settings_json") loadSettings()
     }
+    private fun startProcessingService() {
+        val intent = Intent(this, LlmProcessingService::class.java)
+        ContextCompat.startForegroundService(this, intent)
+    }
     private fun captureAndMaybeProcess(packageName: String, postTime: Long, title: String, text: String) {
         serviceScope.launch {
             try {
                 saveToEncryptedVault(packageName, postTime, title, text)  // finishes first
                 notifyCaptured()                                           // only after a successful save
-                if (processImmediately) repo.processPendingNotifications(limit = 10)
+                if (processImmediately) {
+
+                    if (processImmediately) startProcessingService()
+                }
             } catch (e: CancellationException) {
                 throw e   // let coroutine cancellation pass through
             } catch (t: Throwable) {

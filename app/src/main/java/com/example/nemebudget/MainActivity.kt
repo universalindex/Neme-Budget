@@ -188,7 +188,6 @@ private fun MainApp() {
     ) { /* no-op: status is checked on recomposition */ }
 
     LaunchedEffect(Unit) {
-        settingsViewModel.processOnAppOpenIfNeeded()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isPostNotificationsGranted(context)) {
             postNotificationsPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

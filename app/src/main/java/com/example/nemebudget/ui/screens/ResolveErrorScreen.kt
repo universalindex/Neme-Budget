@@ -22,7 +22,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -64,7 +63,6 @@ import java.util.Locale
  * The parent (TransactionsScreen/TransactionsViewModel) owns the navigation logic.
  * This screen just renders the UI and calls callbacks for Save/Delete actions.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ResolveErrorScreen(
     error: RejectedNotification,
@@ -75,7 +73,13 @@ fun ResolveErrorScreen(
 ) {
     var merchant by remember(error.id) { mutableStateOf("") }
     var amountInput by remember(error.id) { mutableStateOf("") }
-    var selectedCategory by remember(error.id) { mutableStateOf(categoryOptions.firstOrNull { it.label == "Other" } ?: categoryOptions.first()) }
+    var selectedCategoryId by remember(error.id) { mutableStateOf<String?>(null) }
+// Derived each recomposition: the user's pick, else the first budget, else null
+    val selectedCategory = categoryOptions.firstOrNull { it.id == selectedCategoryId }
+        ?: categoryOptions.firstOrNull()
+
+    val parsedAmount = amountInput.toDoubleOrNull()
+    val canSave = selectedCategory != null && merchant.isNotBlank() && (parsedAmount ?: 0.0) > 0.0
 
     val dateFormatter = remember { SimpleDateFormat("MMM d, yyyy h:mm a", Locale.US) }
 
@@ -106,8 +110,12 @@ fun ResolveErrorScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Notification Details Section
-                Text("Notification", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                
+                Text(
+                    "Notification",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -137,7 +145,11 @@ fun ResolveErrorScreen(
                 }
 
                 // Error Reason
-                Text("Error Reason", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Error Reason",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -154,7 +166,11 @@ fun ResolveErrorScreen(
                 HorizontalDivider()
 
                 // Form Fields Section
-                Text("Correct the Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Correct the Details",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
 
                 OutlinedTextField(
                     value = merchant,
@@ -173,60 +189,72 @@ fun ResolveErrorScreen(
                     singleLine = true
                 )
 
-                Text("Category", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(categoryOptions) { category ->
-                        AssistChip(
-                            onClick = { selectedCategory = category },
-                            label = { Text(category.label) },
-                            colors = AssistChipDefaults.assistChipColors(
-                                containerColor = if (selectedCategory == category) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                }
-                            )
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            // BOTTOM: Action Buttons
-            HorizontalDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Delete button on left
-                TextButton(
-                    onClick = onDeleteError,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
+                Text(
+                    "Category",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (categoryOptions.isEmpty()) {
+                    Text(
+                        "Create a budget first, then you can save this as a transaction.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                ) {
-                    Text("Delete Error")
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(categoryOptions) { category ->
+                            AssistChip(
+                                onClick = { selectedCategoryId = category.id },
+                                label = { Text(category.label) },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = if (selectedCategory == category) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    }
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                // Save and Cancel on right
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onBack) {
-                        Text("Cancel")
-                    }
-                    Button(
-                        onClick = {
-                            val parsed = amountInput.toDoubleOrNull() ?: 0.0
-                            if (merchant.isNotBlank() && parsed > 0.0) {
-                                onSaveAsTransaction(merchant, parsed, selectedCategory)
-                            }
-                        },
-                        enabled = merchant.isNotBlank() && amountInput.toDoubleOrNull()?.let { it > 0.0 } == true
+                // BOTTOM: Action Buttons
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Delete button on left
+                    TextButton(
+                        onClick = onDeleteError,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
                     ) {
-                        Text("Save to Database")
+                        Text("Delete Error")
+                    }
+
+                    // Save and Cancel on right
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onBack) {
+                            Text("Cancel")
+                        }
+                        Button(
+                            onClick = {
+                                val category = selectedCategory
+                                if (category != null && merchant.isNotBlank() && (parsedAmount
+                                        ?: 0.0) > 0.0
+                                ) {
+                                    onSaveAsTransaction(merchant, parsedAmount!!, category)
+                                }
+                            },
+                            enabled = canSave
+                        ) { Text("Save to Database") }
                     }
                 }
             }
