@@ -33,6 +33,7 @@ The app stores the following on your device only:
 - Your app settings
 
 This data is kept in the app's private storage, which other apps cannot access under normal conditions.
+Processed transactions are kept in an encrypted database.
 
 ## What the app does not do
 
