@@ -8,7 +8,7 @@
 ### 1. Onboarding Flow
 - **Privacy Pitch**: Introduces the "100% Local Privacy" concept.
 - **Permission Gate**: Guides users to grant `BIND_NOTIFICATION_LISTENER_SERVICE` permission.
-- **"Model Download"**: A progress screen for downloading the local SLM model (**qwen3 0.6B q4f16**) to the device.
+- **"Model Download"**: A progress screen for adding the your local ai model to the app, from a downloaded file. (Bundled model hopefully comming soon)
 - **Quick Config**: Initial input for the user's primary bank to aid AI context.
 
 ### 2. Dashboard (Home Screen)
