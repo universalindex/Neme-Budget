@@ -44,4 +44,5 @@ This project was originally  developed for the **Weber State AI Hackathon (March
 - **Presentation**: Preparing a compelling demo video and live presentation showcasing the real-time AI capabilities.
 
 ## Setup & Development
-The app is currently deploy able via the release .apk, and we hope for it to soon be available on google play
+The app is currently deploy able via the release .apk, and we hope for it to soon be available on google play.
+Any .tflite model will work although I highly recommend gemma-2b-it
