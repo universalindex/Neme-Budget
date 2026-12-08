@@ -21,3 +21,6 @@
 #-renamesourcefileattribute SourceFile
 # LiteRT-LM: native code looks up these classes/methods by name via JNI
 -keep class com.google.ai.edge.litertlm.** { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}

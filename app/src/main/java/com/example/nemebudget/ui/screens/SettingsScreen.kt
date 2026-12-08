@@ -536,8 +536,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenManageRules: () -> Unit, 
             }
             item {
                 val annotatedString = buildAnnotatedString {
-                    append("Click ")
-
                     withLink(
                         LinkAnnotation.Url(
                             url = "https://universalindex.github.io/Neme-Budget/PRIVACY",

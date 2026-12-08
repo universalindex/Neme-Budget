@@ -275,13 +275,16 @@ private fun BudgetEditBottomSheet(
 ) {
     var showDeleteConfirm by remember(budget.id) { mutableStateOf(false) }
     var sliderMax by remember(budget.id) {
-        mutableFloatStateOf(maxOf(1000f, (budget.limit.toFloat() / 0.8f).coerceAtLeast(1000f)))
+        mutableFloatStateOf(maxOf(100f, (budget.limit.toFloat() / 0.8f).coerceAtLeast(100f)))
     }
     var sliderValue by remember(budget.id) { mutableFloatStateOf(budget.limit.toFloat().coerceAtLeast(0f)) }
     var limitInput by remember(budget.id) { mutableStateOf(String.format(Locale.US, "%.2f", budget.limit)) }
     var labelInput by remember(budget.id) { mutableStateOf(budget.label) }
     var emojiInput by remember(budget.id) { mutableStateOf(budget.emoji) }
-
+    val sliderState = rememberSliderState(
+        value = if (sliderMax > 0f) (sliderValue / sliderMax).coerceIn(0f, 1f) else 0f,
+        trackRange = 0f..1f
+    )
     val parsedLimit = limitInput.toDoubleOrNull()
     val canSave = labelInput.trim().isNotBlank() && emojiInput.trim().isNotBlank() && parsedLimit != null && parsedLimit >= 0.0
 
@@ -348,14 +351,13 @@ private fun BudgetEditBottomSheet(
                     )
                 }
                 Slider(
-                    state = rememberSliderState(
-                        value = sliderValue,
-                        trackRange = 0f..sliderMax
-                    ),
-                    onValueChange = {
-                                        sliderValue = it
-                                        limitInput = String.format(Locale.US, "%.2f", it)
-                                    },
+                    state = sliderState,
+                    onValueChange = { fraction ->
+                        sliderState.value = fraction
+                        val actualValue = fraction * sliderMax
+                        sliderValue = actualValue
+                        limitInput = String.format(Locale.US, "%.2f", actualValue)
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
